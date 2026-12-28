@@ -140,7 +140,8 @@ button.gm:active { transform: none; }
 .nav-arrows .chev { width: 46px; height: 46px; padding: 0 0 3px; font-size: 24px; line-height: 1; color: var(--ink); background: color-mix(in srgb, var(--bg) 50%, transparent); border: 1.5px solid color-mix(in srgb, currentColor 38%, transparent); }
 .nav-arrows .chev:hover:not(:disabled) { background: var(--pop); color: var(--pop-ink); }
 .stage-live { white-space: nowrap; }
-.stage-live b { font: var(--display-w) clamp(48px, 5.6vw, 92px)/.95 var(--serif); font-stretch: 116%; font-variant-numeric: tabular-nums; }
+/* always as wide as 1,393: a number that grows during the swing would re-wrap the headline and move the picture */
+.stage-live b { font: var(--display-w) clamp(48px, 5.6vw, 92px)/.95 var(--serif); font-stretch: 116%; font-variant-numeric: tabular-nums; display: inline-block; min-width: 4.4ch; text-align: right; }
 .stage-live span { font-weight: 600; color: var(--muted); }
 .media { position: relative; width: 100%; background: var(--media-bg); overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .media-pane { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }

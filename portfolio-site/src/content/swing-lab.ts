@@ -111,6 +111,25 @@ export const fits = [
   ['Look like a 7-iron', '95 × 57 mm was too big', '88 × 52 mm'],
 ];
 
+// Screens of the Swing Lab website and phone app. Every swing in them is simulated: say so until real V2 swings replace them.
+export const software = {
+  text: 'Swing Lab also has a website that runs on a Mac and a phone app. The website replays each swing in 3D, and both show the numbers behind it. Claude wrote most of the code to the behavior I specified.',
+  note: 'Every swing and number in these pictures is simulated. V2 has not recorded a golf swing yet, and the phone app has only run with a simulated club, not on a phone.',
+  replay: { file: 'files/swing-lab-3d-replay.mp4', poster: 'photos/app-replay-poster.jpg', caption: 'A simulated swing replayed on the 3D driving range, from three camera angles.' },
+  website: [
+    { image: 'photos/app-range-night.jpg', title: '3D range at night', text: 'The club at impact, with the path it took drawn behind it.', alt: 'Swing Lab website in its dark theme: a 3D driving range at night with the club at impact and its path drawn as a curve.' },
+    { image: 'photos/app-range-day.jpg', title: '3D range by day', text: 'The same swing seen down the line, with a timeline underneath.', alt: 'Swing Lab website in its light theme: a 3D driving range in daylight, seen down the line, with distance signs and flags.' },
+    { image: 'photos/app-impact.jpg', title: 'Impact close-up', text: 'The club head from above, with faded copies showing how it moved through the ball.', alt: 'Close-up from above of an iron meeting a golf ball, with faded copies of the club head before and after impact.' },
+    { image: 'photos/app-compare.jpg', title: 'Two swings compared', text: 'Two swings drawn on top of each other and lined up in time.', alt: 'Compare page: two club paths, one yellow and one blue, drawn over each other on the 3D range.' },
+  ],
+  phone: [
+    { image: 'photos/phone-today.png', title: 'Today', text: 'The latest swing at a glance.', alt: 'Phone app Today screen with a club speed, a verdict and the spot where the ball met the face.' },
+    { image: 'photos/phone-day.png', title: 'Scorecard', text: 'A practice day, swing by swing.', alt: 'Phone app day screen with a scorecard of speed, face, tempo and contact for twelve swings.' },
+    { image: 'photos/phone-swing.png', title: 'Swing detail', text: 'Speed, face angle and contact.', alt: 'Phone app swing screen with a rotation curve, a face angle diagram and the contact point on the face.' },
+    { image: 'photos/phone-progress.png', title: 'Progress', text: 'How practice days compare.', alt: 'Phone app Progress screen with a line chart of average club speed over five practice days.' },
+  ],
+};
+
 export const results = {
   v1: {
     name: 'Prototype V1',

@@ -36,6 +36,8 @@ npm run preview  # shows the finished site
 
 **Photos.** Put the photo in `src/assets/photos/`, then use its name in the content file, for example `image: 'photos/finished-club.jpg'`. Always fill in `alt` with a short description. The build makes smaller versions and leaves out hidden data such as location, but the original in the repository keeps it. Remove location data first if the repository is public.
 
+**Swing Lab screens.** The website and app pictures, the replay clip and the note that their swings are simulated are under `software` in `src/content/swing-lab.ts`. When real V2 swings replace them, change the note too.
+
 **Video.** In `site.ts`, set `video.embedUrl` to a YouTube embed address (`https://www.youtube-nocookie.com/embed/VIDEO_ID`), or put an MP4 in `public/files/` and set `video.file`. GitHub refuses files over 100 MB, so YouTube is easier for a long video.
 
 **A new project.** Copy the entry in `research` in `more.ts` and change it.

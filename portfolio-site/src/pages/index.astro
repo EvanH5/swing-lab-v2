@@ -1,6 +1,6 @@
 ---
 import { existsSync } from 'node:fs';
-import { Image } from 'astro:assets';
+import { getImage, Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import Photo from '../components/Photo.astro';
 import Link from '../components/Link.astro';
@@ -14,8 +14,9 @@ const has = (f: string) => (existsSync(`public/${f}`) ? f : null);
 const pdf = has(files.portfolio);
 const resume = has(files.resume);
 const film = video.file && has(video.file);
+const poster = await getImage({ src: image(lab.software.replay.poster), format: 'webp', width: 1280 });
 const nav = [['swing-lab', 'Swing Lab'], ['portfolio', 'Portfolio PDF'], ['skills', 'Skills'], ['research', 'Research'], ['about', 'About'], ['contact', 'Contact']];
-const parts = [['overview', 'Project overview'], ['development', 'Prototype development'], ['electronics', 'Electronics and embedded systems'], ['mechanical', 'Mechanical engineering'], ['testing', 'Experimental testing'], ['decisions', 'Challenges and decisions'], ['status', 'Current development'], ['future', 'Future plans']];
+const parts = [['overview', 'Project overview'], ['development', 'Prototype development'], ['electronics', 'Electronics and embedded systems'], ['mechanical', 'Mechanical engineering'], ['software', 'Website and phone app'], ['testing', 'Experimental testing'], ['decisions', 'Challenges and decisions'], ['status', 'Current development'], ['future', 'Future plans']];
 const labels = [ // hero photo: x and y of the part, then where its label sits, all in percent
   { text: 'Arm button wires', x: 12, y: 20, lx: 24, ly: 12, side: 'r' },
   { text: '3D-printed head, cover\u00a0off', x: 69, y: 36, lx: 69, ly: 15, side: 'c' },
@@ -125,6 +126,20 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
               <div><Photo src="photos/v2-button.jpg" ratio="8/5" alt="A round metal push button in the end of a gray golf grip, set in a bright green printed disk." /><h4>Arm button insert</h4><p>Best of three sizes, with a 27 mm disk that covers the cuts in the grip.</p></div>
               <div><Photo src="figures/arduino-cradle.png" ratio="8/5" alt="Fusion 360 model of a two-part clamp that holds an Arduino on a golf shaft." /><h4>Arduino cradle</h4><p>The V1 clamp I designed in Fusion 360 and printed.</p></div>
             </div>
+          </section>
+
+          <section id="software">
+            <h3>Website and phone app</h3>
+            <p class="lead">{lab.software.text}</p>
+            <p class="credit">{lab.software.note}</p>
+            <figure class="replay">
+              <video src={lab.software.replay.file} poster={poster.src} width="1280" height="776" controls muted playsinline preload="none" aria-label={lab.software.replay.caption}></video>
+              <figcaption>{lab.software.replay.caption}</figcaption>
+            </figure>
+            <h4>Swing Lab website</h4>
+            <div class="screens">{lab.software.website.map((s) => <div><Photo src={s.image} alt={s.alt} ratio="8/5" sizes="(min-width: 900px) 460px, 92vw" /><h5>{s.title}</h5><p>{s.text}</p></div>)}</div>
+            <h4>Phone app</h4>
+            <div class="phones">{lab.software.phone.map((s) => <div><Photo src={s.image} alt={s.alt} sizes="(min-width: 900px) 220px, 44vw" /><h5>{s.title}</h5><p>{s.text}</p></div>)}</div>
           </section>
 
           <section id="testing">

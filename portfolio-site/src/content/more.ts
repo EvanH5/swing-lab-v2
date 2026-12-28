@@ -35,8 +35,12 @@ export const research = [
   {
     title: 'AI agents in engineering workflows',
     status: 'Ongoing research initiative',
-    text: 'A peer and I are studying how AI agents can be implemented in engineering workflows. Swing Lab is where I use one in practice. We intend to seek academic mentorship.',
-    note: 'No results have been published.',
+    text: [
+      'A peer and I are studying how AI agents can be built into engineering design work, and how much the result depends on the skill of the person directing them.',
+      'We plan to compare structured prompting with minimal guidance on real engineering tasks, measuring quality, time and cost. We will also do the same tasks ourselves, as a student baseline.',
+      'Swing Lab is where I use an agent in practice. It wrote most of the code to the behavior I specified, and I tested that code on the hardware.',
+    ],
+    note: 'The study is in its planning stage, so there are no results yet. We intend to seek academic mentorship.',
     link: null as string | null,
   },
 ];

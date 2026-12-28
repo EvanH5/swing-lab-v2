@@ -194,18 +194,16 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
       </div>
     </section>
 
-    {(video.embedUrl || film || site.showPlaceholders) && (
-      <section class="video" id="video">
+    <section class="video" id="video">
         <div class="wrap duo">
           <div class="screen">
             {video.embedUrl ? <iframe src={video.embedUrl} title="Swing Lab demonstration video" loading="lazy" allowfullscreen></iframe>
               : film ? <video src={film} controls preload="metadata"></video>
-              : <div class="empty" data-todo="Demonstration video"><strong>Demonstration video to come</strong><span>It will be filmed once V2 is finished and tested.</span></div>}
+              : <div class="empty" data-todo="Demonstration video"><strong>Demonstration video coming soon</strong><span>It will be filmed once V2 is finished and tested.</span></div>}
           </div>
           <div><h2>Demonstration video</h2>{!(video.embedUrl || film) && <p>A two to three minute video is planned. It will show:</p>}<ul>{video.planned.map((p) => <li>{p}</li>)}</ul></div>
         </div>
-      </section>
-    )}
+    </section>
 
     <section class="skills" id="skills">
       <div class="wrap">
@@ -219,7 +217,7 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
     <section class="more" id="research">
       <div class="wrap">
         <h2>Additional engineering and research</h2>
-        {research.map((r) => <article class="duo"><div><h3>{r.title}</h3><p class="when">{r.status}</p></div><div><p>{r.text}</p><p>{r.note}</p>{r.link && <p><a href={r.link}>Read more</a></p>}</div></article>)}
+        {research.map((r) => <article class="duo"><div><h3>{r.title}</h3><p class="when">{r.status}</p></div><div>{r.text.map((t) => <p>{t}</p>)}<p>{r.note}</p>{r.link && <p><a href={r.link}>Read more</a></p>}</div></article>)}
         <p class="next">Future projects will be added here.</p>
       </div>
     </section>
@@ -231,12 +229,11 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
 
     <section class="contact" id="contact">
       <div class="wrap duo">
-        <div><h2>Resume and contact</h2><p>I am interested in engineering internships, university research and other technical positions.</p>
+        <div><h2>{resume ? 'Resume and contact' : 'Contact'}</h2><p>I am interested in engineering internships, university research and other technical positions.</p>
           <p class="row"><Link href={resume} todo="Resume PDF" kind="main" download>Download resume</Link><Link href={pdf} todo="Engineering portfolio PDF" newTab>Engineering portfolio PDF</Link></p></div>
         <dl class="lines">
           {[
             ['Email', site.email, site.email && `mailto:${site.email}`, 'Email address'],
-            ['LinkedIn', site.linkedin, site.linkedin, 'LinkedIn address'],
             ['GitHub', site.swingLabRepo, site.swingLabRepo, 'Swing Lab repository address'],
           ].map(([name, text, href, todo]) => (href || site.showPlaceholders) && (
             <div><dt>{name}</dt><dd>{href ? <a href={href}>{text!.replace(/^https?:\/\/(www\.)?/, '')}</a> : <span class="missing" data-todo={todo}>To be added</span>}</dd></div>

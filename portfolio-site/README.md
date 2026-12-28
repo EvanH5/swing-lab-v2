@@ -22,13 +22,13 @@ npm run preview  # shows the finished site
 
 | To change | Edit |
 |---|---|
-| Email, LinkedIn, GitHub, repository link, introduction, interests | `src/content/site.ts` |
+| Email, repository link, introduction, interests | `src/content/site.ts` |
 | Everything in the Swing Lab section, including test results | `src/content/swing-lab.ts` |
 | Skills, research, future projects, About me | `src/content/more.ts` |
 | Colors, type and spacing | `src/styles/site.css` |
 | Order of the sections | `src/pages/index.astro` |
 
-**Links.** A link set to `null` shows as "to be added". Set `showPlaceholders` to `false` in `site.ts` to hide the empty ones instead.
+**Links.** A link set to `null`, or a missing resume, is left off the site. Set `showPlaceholders` to `true` in `site.ts` to see them as "to be added".
 
 **Resume.** Save it as `public/files/evan-hall-resume.pdf`. The download button turns on by itself.
 
@@ -44,20 +44,19 @@ npm run preview  # shows the finished site
 
 ## Put it online with GitHub Pages
 
-The site is not online yet, and pushing does not publish it. It goes online only when the workflow is run by hand:
+Pushing does not change the live site. It updates only when the workflow is run by hand:
 
 1. Make sure the repository is public (GitHub Pages needs that on a free account).
 2. In the repository, open **Settings > Pages** and set **Source** to **GitHub Actions**.
 3. Open **Actions > Publish portfolio site** and choose **Run workflow**.
 
-The address will be `https://evanh5.github.io/swing-lab-v2/`. Run the workflow again after each change you want online. It is defined in `.github/workflows/portfolio-site.yml` at the top of the repository.
+The address is `https://evanh5.github.io/swing-lab-v2/`. Run the workflow again after each change you want online. It is defined in `.github/workflows/portfolio-site.yml` at the top of the repository.
 
 The built site uses relative addresses, so it also works in another repository or on another host. If it moves, change `url` in `src/content/site.ts`. For another host, use `npm run build` as the build command and `dist` as the folder to publish.
 
 ## Before you publish
 
 - Look through every page of the portfolio PDF, since anyone can download it.
-- Fill in or hide the placeholders that the build lists.
 - When this repository changes, update `repo` in `src/content/swing-lab.ts`, which describes what is in it.
 - Keep V1 and V2 results separate, and move items in `status` (in `swing-lab.ts`) only when the test is done.
 

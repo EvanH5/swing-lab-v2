@@ -12,12 +12,12 @@ export const site = {
   url: 'https://evanh5.github.io/swing-lab-v2' as string | null,
 
   email: 'evanmikehall@gmail.com' as string | null,
-  linkedin: null as string | null,
   // The Swing Lab repository. Every GitHub link on the site goes here. It has to be public, or visitors will get a 404.
   swingLabRepo: 'https://github.com/EvanH5/swing-lab-v2' as string | null,
 
-  // Set to false to hide the placeholders instead of showing "to be added".
-  showPlaceholders: true,
+  // true shows missing items as "to be added", which helps while editing. Keep it false on the live site.
+  // The video section always shows, as "coming soon" until there is a video.
+  showPlaceholders: false,
 };
 
 // These appear on the site as soon as the file exists in public/files/.

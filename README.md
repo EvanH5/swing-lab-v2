@@ -68,7 +68,7 @@ Full-speed swings and ball strikes have not been tried on version 2.0.
 | [`data/`](data/) | Logged sessions, video frame picks and results |
 | [`tools/`](tools/) | Label corrections and the cordless swing test |
 | [`docs/images/`](docs/images/) | Photos and diagrams |
-| [`portfolio-site/`](portfolio-site/) | Source of my portfolio website (Astro), not online yet; separate from the app in `web/` |
+| [`portfolio-site/`](portfolio-site/) | Source of my portfolio website (Astro), live at https://evanh5.github.io/swing-lab-v2/; separate from the app in `web/` |
 
 `hardware/cad/` holds only the printed head's mesh files and the sensor's position in it, which the website and
 the simulator read. The engineering notebook, the slow-motion videos and the rest of the CAD are kept separately.

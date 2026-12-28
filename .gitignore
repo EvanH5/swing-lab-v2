@@ -1,0 +1,16 @@
+.DS_Store
+._*
+*.icloud
+__pycache__/
+*.pyc
+.venv/
+build/
+*.hex
+*.elf
+*.bin
+!web/static/models/*.bin
+.dart_tool/
+local.properties
+*.mov
+notes/
+docs/test-log.md

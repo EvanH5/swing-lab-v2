@@ -1,0 +1,35 @@
+# Builds the portfolio site in portfolio-site/ and publishes it to GitHub Pages.
+# It runs only when started by hand (Actions > Publish portfolio site > Run workflow), never on a push.
+name: Publish portfolio site
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: portfolio-site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portfolio-site/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: portfolio-site/dist
+      - id: deployment
+        uses: actions/deploy-pages@v5

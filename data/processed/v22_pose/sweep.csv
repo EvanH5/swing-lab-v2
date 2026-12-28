@@ -1,0 +1,165 @@
+case,axes,swing,speed_true_mps,cad_angle_deg,speed_pct,face,dyn_loft,path,attack,addr_loft,addr_lie
+CAD pose,cad,normal,24.98,,-0.1465,0.3771,0.2288,-0.3423,0.6395,-0.0029,0.0001
+CAD pose,cad,fast,32.335,,0.1101,-0.2637,-0.1857,-0.112,0.2109,-0.0029,0.0001
+CAD pose,cad,open,24.951,,0.0741,-0.2253,-0.1608,-0.0796,0.146,-0.0029,0.0001
+CAD pose,cad,closed_slow,21.642,,-0.1229,0.0504,0.0227,-0.1795,0.3335,-0.0029,0.0001
+CAD pose,cal,normal,24.98,0.0198,-0.1465,0.3784,0.2288,-0.3436,0.6395,-0.0029,-0.0001
+CAD pose,cal,fast,32.335,0.0198,0.1101,-0.2624,-0.1857,-0.1133,0.2109,-0.0029,-0.0001
+CAD pose,cal,open,24.951,0.0198,0.0741,-0.224,-0.1608,-0.0809,0.146,-0.0029,-0.0001
+CAD pose,cal,closed_slow,21.642,0.0198,-0.1229,0.0518,0.0227,-0.1808,0.3335,-0.0029,-0.0001
+lever arm 0 (not set),cad,normal,24.98,,-0.1954,0.3771,0.2288,-0.2587,0.5866,-0.0029,0.0001
+lever arm 0 (not set),cad,fast,32.335,,0.0829,-0.2637,-0.1857,-0.0351,0.1588,-0.0029,0.0001
+lever arm 0 (not set),cad,open,24.951,,0.0357,-0.2253,-0.1608,-0.0157,0.1037,-0.0029,0.0001
+lever arm 0 (not set),cad,closed_slow,21.642,,-0.1825,0.0504,0.0227,-0.0785,0.2725,-0.0029,0.0001
+lever arm 0 (not set),cal,normal,24.98,0.0198,-0.1954,0.3784,0.2288,-0.26,0.5866,-0.0029,-0.0001
+lever arm 0 (not set),cal,fast,32.335,0.0198,0.0829,-0.2624,-0.1857,-0.0364,0.1588,-0.0029,-0.0001
+lever arm 0 (not set),cal,open,24.951,0.0198,0.0357,-0.224,-0.1608,-0.017,0.1037,-0.0029,-0.0001
+lever arm 0 (not set),cal,closed_slow,21.642,0.0198,-0.1825,0.0518,0.0227,-0.0799,0.2725,-0.0029,-0.0001
+"recess play, toe/heel +0.25 mm",cad,normal,24.98,,-0.1253,0.3771,0.2288,-0.3428,0.6392,-0.0029,0.0001
+"recess play, toe/heel +0.25 mm",cad,fast,32.335,,0.1296,-0.2637,-0.1857,-0.1124,0.2113,-0.0029,0.0001
+"recess play, toe/heel +0.25 mm",cad,open,24.951,,0.0934,-0.2253,-0.1608,-0.0793,0.1456,-0.0029,0.0001
+"recess play, toe/heel +0.25 mm",cad,closed_slow,21.642,,-0.103,0.0504,0.0227,-0.1792,0.3338,-0.0029,0.0001
+"recess play, toe/heel +0.25 mm",cal,normal,24.98,0.0198,-0.1253,0.3784,0.2288,-0.3441,0.6392,-0.0029,-0.0001
+"recess play, toe/heel +0.25 mm",cal,fast,32.335,0.0198,0.1296,-0.2624,-0.1857,-0.1138,0.2113,-0.0029,-0.0001
+"recess play, toe/heel +0.25 mm",cal,open,24.951,0.0198,0.0934,-0.224,-0.1608,-0.0806,0.1456,-0.0029,-0.0001
+"recess play, toe/heel +0.25 mm",cal,closed_slow,21.642,0.0198,-0.103,0.0518,0.0227,-0.1805,0.3338,-0.0029,-0.0001
+"recess play, toe/heel -0.25 mm",cad,normal,24.98,,-0.1665,0.3771,0.2288,-0.342,0.6392,-0.0029,0.0001
+"recess play, toe/heel -0.25 mm",cad,fast,32.335,,0.0912,-0.2637,-0.1857,-0.1125,0.2111,-0.0029,0.0001
+"recess play, toe/heel -0.25 mm",cad,open,24.951,,0.0529,-0.2253,-0.1608,-0.0801,0.1448,-0.0029,0.0001
+"recess play, toe/heel -0.25 mm",cad,closed_slow,21.642,,-0.1451,0.0504,0.0227,-0.1785,0.3321,-0.0029,0.0001
+"recess play, toe/heel -0.25 mm",cal,normal,24.98,0.0198,-0.1665,0.3784,0.2288,-0.3433,0.6392,-0.0029,-0.0001
+"recess play, toe/heel -0.25 mm",cal,fast,32.335,0.0198,0.0912,-0.2624,-0.1857,-0.1138,0.2111,-0.0029,-0.0001
+"recess play, toe/heel -0.25 mm",cal,open,24.951,0.0198,0.0529,-0.224,-0.1608,-0.0815,0.1448,-0.0029,-0.0001
+"recess play, toe/heel -0.25 mm",cal,closed_slow,21.642,0.0198,-0.1451,0.0518,0.0227,-0.1799,0.3321,-0.0029,-0.0001
+"recess play, up/down the face +0.25 mm",cad,normal,24.98,,-0.1573,0.3771,0.2288,-0.3361,0.6358,-0.0029,0.0001
+"recess play, up/down the face +0.25 mm",cad,fast,32.335,,0.1008,-0.2637,-0.1857,-0.1069,0.2069,-0.0029,0.0001
+"recess play, up/down the face +0.25 mm",cad,open,24.951,,0.0621,-0.2253,-0.1608,-0.073,0.1402,-0.0029,0.0001
+"recess play, up/down the face +0.25 mm",cad,closed_slow,21.642,,-0.1335,0.0504,0.0227,-0.1737,0.3289,-0.0029,0.0001
+"recess play, up/down the face +0.25 mm",cal,normal,24.98,0.0198,-0.1573,0.3784,0.2288,-0.3375,0.6358,-0.0029,-0.0001
+"recess play, up/down the face +0.25 mm",cal,fast,32.335,0.0198,0.1008,-0.2624,-0.1857,-0.1082,0.2069,-0.0029,-0.0001
+"recess play, up/down the face +0.25 mm",cal,open,24.951,0.0198,0.0621,-0.224,-0.1608,-0.0743,0.1402,-0.0029,-0.0001
+"recess play, up/down the face +0.25 mm",cal,closed_slow,21.642,0.0198,-0.1335,0.0518,0.0227,-0.1751,0.3289,-0.0029,-0.0001
+"recess play, up/down the face -0.25 mm",cad,normal,24.98,,-0.1353,0.3771,0.2288,-0.348,0.6437,-0.0029,0.0001
+"recess play, up/down the face -0.25 mm",cad,fast,32.335,,0.1206,-0.2637,-0.1857,-0.1183,0.2147,-0.0029,0.0001
+"recess play, up/down the face -0.25 mm",cad,open,24.951,,0.0862,-0.2253,-0.1608,-0.0854,0.1493,-0.0029,0.0001
+"recess play, up/down the face -0.25 mm",cad,closed_slow,21.642,,-0.1123,0.0504,0.0227,-0.1856,0.3362,-0.0029,0.0001
+"recess play, up/down the face -0.25 mm",cal,normal,24.98,0.0198,-0.1353,0.3784,0.2288,-0.3494,0.6437,-0.0029,-0.0001
+"recess play, up/down the face -0.25 mm",cal,fast,32.335,0.0198,0.1206,-0.2624,-0.1857,-0.1196,0.2147,-0.0029,-0.0001
+"recess play, up/down the face -0.25 mm",cal,open,24.951,0.0198,0.0862,-0.224,-0.1608,-0.0867,0.1493,-0.0029,-0.0001
+"recess play, up/down the face -0.25 mm",cal,closed_slow,21.642,0.0198,-0.1123,0.0518,0.0227,-0.1869,0.3362,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cad,normal,24.98,,-0.1537,0.3771,0.2288,-0.3526,0.6461,-0.0029,0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cad,fast,32.335,,0.1039,-0.2637,-0.1857,-0.1217,0.2177,-0.0029,0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cad,open,24.951,,0.0653,-0.2253,-0.1608,-0.0891,0.151,-0.0029,0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cad,closed_slow,21.642,,-0.1312,0.0504,0.0227,-0.1902,0.3383,-0.0029,0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cal,normal,24.98,0.0198,-0.1537,0.3784,0.2288,-0.354,0.6461,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cal,fast,32.335,0.0198,0.1039,-0.2624,-0.1857,-0.123,0.2177,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cal,open,24.951,0.0198,0.0653,-0.224,-0.1608,-0.0904,0.151,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out +0.25 mm",cal,closed_slow,21.642,0.0198,-0.1312,0.0518,0.0227,-0.1915,0.3383,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cad,normal,24.98,,-0.1389,0.3771,0.2288,-0.3323,0.6333,-0.0029,0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cad,fast,32.335,,0.1172,-0.2637,-0.1857,-0.1033,0.2042,-0.0029,0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cad,open,24.951,,0.081,-0.2253,-0.1608,-0.0695,0.1377,-0.0029,0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cad,closed_slow,21.642,,-0.1164,0.0504,0.0227,-0.169,0.3261,-0.0029,0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cal,normal,24.98,0.0198,-0.1389,0.3784,0.2288,-0.3336,0.6333,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cal,fast,32.335,0.0198,0.1172,-0.2624,-0.1857,-0.1047,0.2042,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cal,open,24.951,0.0198,0.081,-0.224,-0.1608,-0.0708,0.1377,-0.0029,-0.0001
+"pad squeeze / card not seated, in/out -0.25 mm",cal,closed_slow,21.642,0.0198,-0.1164,0.0518,0.0227,-0.1703,0.3261,-0.0029,-0.0001
+"chip place on the card, toe/heel +0.4 mm",cad,normal,24.98,,-0.1149,0.3771,0.2288,-0.342,0.6398,-0.0029,0.0001
+"chip place on the card, toe/heel +0.4 mm",cad,fast,32.335,,0.1426,-0.2637,-0.1857,-0.1124,0.2116,-0.0029,0.0001
+"chip place on the card, toe/heel +0.4 mm",cad,open,24.951,,0.1054,-0.2253,-0.1608,-0.0793,0.1447,-0.0029,0.0001
+"chip place on the card, toe/heel +0.4 mm",cad,closed_slow,21.642,,-0.0896,0.0504,0.0227,-0.1808,0.3335,-0.0029,0.0001
+"chip place on the card, toe/heel +0.4 mm",cal,normal,24.98,0.0198,-0.1149,0.3784,0.2288,-0.3433,0.6398,-0.0029,-0.0001
+"chip place on the card, toe/heel +0.4 mm",cal,fast,32.335,0.0198,0.1426,-0.2624,-0.1857,-0.1137,0.2116,-0.0029,-0.0001
+"chip place on the card, toe/heel +0.4 mm",cal,open,24.951,0.0198,0.1054,-0.224,-0.1608,-0.0806,0.1447,-0.0029,-0.0001
+"chip place on the card, toe/heel +0.4 mm",cal,closed_slow,21.642,0.0198,-0.0896,0.0518,0.0227,-0.1821,0.3335,-0.0029,-0.0001
+"chip place on the card, toe/heel -0.4 mm",cad,normal,24.98,,-0.1793,0.3771,0.2288,-0.3423,0.6394,-0.0029,0.0001
+"chip place on the card, toe/heel -0.4 mm",cad,fast,32.335,,0.0792,-0.2637,-0.1857,-0.1126,0.2109,-0.0029,0.0001
+"chip place on the card, toe/heel -0.4 mm",cad,open,24.951,,0.0417,-0.2253,-0.1608,-0.079,0.146,-0.0029,0.0001
+"chip place on the card, toe/heel -0.4 mm",cad,closed_slow,21.642,,-0.1548,0.0504,0.0227,-0.1782,0.3318,-0.0029,0.0001
+"chip place on the card, toe/heel -0.4 mm",cal,normal,24.98,0.0198,-0.1793,0.3784,0.2288,-0.3436,0.6394,-0.0029,-0.0001
+"chip place on the card, toe/heel -0.4 mm",cal,fast,32.335,0.0198,0.0792,-0.2624,-0.1857,-0.1139,0.2109,-0.0029,-0.0001
+"chip place on the card, toe/heel -0.4 mm",cal,open,24.951,0.0198,0.0417,-0.224,-0.1608,-0.0803,0.146,-0.0029,-0.0001
+"chip place on the card, toe/heel -0.4 mm",cal,closed_slow,21.642,0.0198,-0.1548,0.0518,0.0227,-0.1795,0.3318,-0.0029,-0.0001
+"chip place on the card, up/down +0.4 mm",cad,normal,24.98,,-0.1641,0.3771,0.2288,-0.333,0.6331,-0.0029,0.0001
+"chip place on the card, up/down +0.4 mm",cad,fast,32.335,,0.0925,-0.2637,-0.1857,-0.1025,0.2051,-0.0029,0.0001
+"chip place on the card, up/down +0.4 mm",cad,open,24.951,,0.0553,-0.2253,-0.1608,-0.0699,0.1392,-0.0029,0.0001
+"chip place on the card, up/down +0.4 mm",cad,closed_slow,21.642,,-0.1395,0.0504,0.0227,-0.1695,0.3274,-0.0029,0.0001
+"chip place on the card, up/down +0.4 mm",cal,normal,24.98,0.0198,-0.1641,0.3784,0.2288,-0.3343,0.6331,-0.0029,-0.0001
+"chip place on the card, up/down +0.4 mm",cal,fast,32.335,0.0198,0.0925,-0.2624,-0.1857,-0.1038,0.2051,-0.0029,-0.0001
+"chip place on the card, up/down +0.4 mm",cal,open,24.951,0.0198,0.0553,-0.224,-0.1608,-0.0712,0.1392,-0.0029,-0.0001
+"chip place on the card, up/down +0.4 mm",cal,closed_slow,21.642,0.0198,-0.1395,0.0518,0.0227,-0.1708,0.3274,-0.0029,-0.0001
+"chip place on the card, up/down -0.4 mm",cad,normal,24.98,,-0.1293,0.3771,0.2288,-0.352,0.6457,-0.0029,0.0001
+"chip place on the card, up/down -0.4 mm",cad,fast,32.335,,0.1274,-0.2637,-0.1857,-0.1216,0.2176,-0.0029,0.0001
+"chip place on the card, up/down -0.4 mm",cad,open,24.951,,0.093,-0.2253,-0.1608,-0.0885,0.1519,-0.0029,0.0001
+"chip place on the card, up/down -0.4 mm",cad,closed_slow,21.642,,-0.1063,0.0504,0.0227,-0.1889,0.3384,-0.0029,0.0001
+"chip place on the card, up/down -0.4 mm",cal,normal,24.98,0.0198,-0.1293,0.3784,0.2288,-0.3533,0.6457,-0.0029,-0.0001
+"chip place on the card, up/down -0.4 mm",cal,fast,32.335,0.0198,0.1274,-0.2624,-0.1857,-0.1229,0.2176,-0.0029,-0.0001
+"chip place on the card, up/down -0.4 mm",cal,open,24.951,0.0198,0.093,-0.224,-0.1608,-0.0899,0.1519,-0.0029,-0.0001
+"chip place on the card, up/down -0.4 mm",cal,closed_slow,21.642,0.0198,-0.1063,0.0518,0.0227,-0.1902,0.3384,-0.0029,-0.0001
+tilt +2 deg about X (down the face),cad,normal,24.98,,0.0681,-0.8542,-0.1642,-1.7825,0.1574,-0.0085,1.0348
+tilt +2 deg about X (down the face),cad,fast,32.335,,0.1086,-0.8818,-0.1915,-1.8149,0.2239,-0.0085,1.0348
+tilt +2 deg about X (down the face),cad,open,24.951,,0.0677,-0.8773,-0.1698,-1.7812,0.1573,-0.0085,1.0348
+tilt +2 deg about X (down the face),cad,closed_slow,21.642,,-0.1322,-0.538,0.0156,-1.8808,0.3444,-0.0085,1.0348
+tilt +2 deg about X (down the face),cal,normal,24.98,2.0134,0.0681,-0.2537,-0.1433,-0.0379,0.1574,0.0126,0.0045
+tilt +2 deg about X (down the face),cal,fast,32.335,2.0134,0.1086,-0.282,-0.1706,-0.0703,0.2239,0.0126,0.0045
+tilt +2 deg about X (down the face),cal,open,24.951,2.0134,0.0677,-0.2425,-0.1467,-0.0366,0.1573,0.0126,0.0045
+tilt +2 deg about X (down the face),cal,closed_slow,21.642,2.0134,-0.1322,0.0345,0.0369,-0.1362,0.3444,0.0126,0.0045
+tilt -2 deg about X (down the face),cad,normal,24.98,,-0.1793,1.0025,0.2236,1.3603,0.6585,-0.0085,-1.0347
+tilt -2 deg about X (down the face),cad,fast,32.335,,-0.1806,1.1166,0.3153,1.2617,0.856,-0.0085,-1.0347
+tilt -2 deg about X (down the face),cad,open,24.951,,0.0405,0.4245,-0.1665,1.6233,0.1645,-0.0085,-1.0347
+tilt -2 deg about X (down the face),cad,closed_slow,21.642,,-0.1631,0.6389,0.02,1.5227,0.3534,-0.0085,-1.0347
+tilt -2 deg about X (down the face),cal,normal,24.98,2.0134,-0.1793,0.3322,0.2451,-0.3241,0.6585,0.0126,-0.0043
+tilt -2 deg about X (down the face),cal,fast,32.335,2.0134,-0.1806,0.4441,0.3369,-0.4227,0.856,0.0126,-0.0043
+tilt -2 deg about X (down the face),cal,open,24.951,2.0134,0.0405,-0.2705,-0.1452,-0.0611,0.1645,0.0126,-0.0043
+tilt -2 deg about X (down the face),cal,closed_slow,21.642,2.0134,-0.1631,0.0062,0.0389,-0.1617,0.3534,0.0126,-0.0043
+tilt +2 deg about Y (heel-toe line),cad,normal,24.98,,-0.1453,-3.532,2.2238,3.5784,0.619,1.9925,-0.0679
+tilt +2 deg about Y (heel-toe line),cad,fast,32.335,,0.1051,-4.1741,1.8088,3.809,0.1911,1.9925,-0.0679
+tilt +2 deg about Y (heel-toe line),cad,open,24.951,,0.0757,-4.1354,1.8343,3.8415,0.1249,1.9925,-0.0679
+tilt +2 deg about Y (heel-toe line),cad,closed_slow,21.642,,-0.116,-3.8581,2.0174,3.7388,0.3131,1.9925,-0.0679
+tilt +2 deg about Y (heel-toe line),cal,normal,24.98,2.0134,-0.1453,0.3851,0.2103,-0.3388,0.619,-0.021,-0.0001
+tilt +2 deg about Y (heel-toe line),cal,fast,32.335,2.0134,0.1051,-0.2568,-0.2046,-0.1082,0.1911,-0.021,-0.0001
+tilt +2 deg about Y (heel-toe line),cal,open,24.951,2.0134,0.0757,-0.217,-0.1791,-0.0758,0.1249,-0.021,-0.0001
+tilt +2 deg about Y (heel-toe line),cal,closed_slow,21.642,2.0134,-0.116,0.0605,0.004,-0.1784,0.3131,-0.021,-0.0001
+tilt -2 deg about Y (heel-toe line),cad,normal,24.98,,-0.1573,4.3038,-1.775,-4.2833,0.6352,-2.0078,-0.0689
+tilt -2 deg about Y (heel-toe line),cad,fast,32.335,,0.099,3.6648,-2.192,-4.0563,0.2054,-2.0078,-0.0689
+tilt -2 deg about Y (heel-toe line),cad,open,24.951,,0.0641,3.7021,-2.1643,-4.0202,0.1406,-2.0078,-0.0689
+tilt -2 deg about Y (heel-toe line),cad,closed_slow,21.642,,-0.1303,3.9798,-1.9818,-4.1209,0.3277,-2.0078,-0.0689
+tilt -2 deg about Y (heel-toe line),cal,normal,24.98,2.0134,-0.1573,0.3867,0.2384,-0.3661,0.6352,0.0057,0.0
+tilt -2 deg about Y (heel-toe line),cal,fast,32.335,2.0134,0.099,-0.2523,-0.1786,-0.1391,0.2054,0.0057,0.0
+tilt -2 deg about Y (heel-toe line),cal,open,24.951,2.0134,0.0641,-0.2162,-0.1509,-0.1029,0.1406,0.0057,0.0
+tilt -2 deg about Y (heel-toe line),cal,closed_slow,21.642,2.0134,-0.1303,0.0611,0.0316,-0.2037,0.3277,0.0057,0.0
+tilt +2 deg about Z (turned in the recess),cad,normal,24.98,,-0.1613,1.3715,0.227,-1.3342,0.6344,-0.0038,-1.7063
+tilt +2 deg about Z (turned in the recess),cad,fast,32.335,,0.0959,0.7357,-0.1872,-1.1121,0.2052,-0.0038,-1.7063
+tilt +2 deg about Z (turned in the recess),cad,open,24.951,,0.0589,0.7707,-0.1634,-1.0733,0.1404,-0.0038,-1.7063
+tilt +2 deg about Z (turned in the recess),cad,closed_slow,21.642,,-0.1391,1.0516,0.0221,-1.1755,0.3289,-0.0038,-1.7063
+tilt +2 deg about Z (turned in the recess),cal,normal,24.98,1.7765,-0.1613,0.3703,0.227,-0.3329,0.6344,-0.0038,0.0079
+tilt +2 deg about Z (turned in the recess),cal,fast,32.335,1.7765,0.0959,-0.2656,-0.1872,-0.1109,0.2052,-0.0038,0.0079
+tilt +2 deg about Z (turned in the recess),cal,open,24.951,1.7765,0.0589,-0.2306,-0.1634,-0.072,0.1404,-0.0038,0.0079
+tilt +2 deg about Z (turned in the recess),cal,closed_slow,21.642,1.7765,-0.1391,0.0504,0.0221,-0.1742,0.3289,-0.0038,0.0079
+tilt -2 deg about Z (turned in the recess),cad,normal,24.98,,-0.1285,-0.6821,0.2274,0.7142,0.6402,-0.0038,1.7064
+tilt -2 deg about Z (turned in the recess),cad,fast,32.335,,0.1271,-1.3201,-0.1877,0.9422,0.2115,-0.0038,1.7064
+tilt -2 deg about Z (turned in the recess),cad,open,24.951,,-0.1266,-0.697,0.2325,0.7142,0.6399,-0.0038,1.7064
+tilt -2 deg about Z (turned in the recess),cad,closed_slow,21.642,,-0.1035,-1.0066,0.0208,0.8735,0.3336,-0.0038,1.7064
+tilt -2 deg about Z (turned in the recess),cal,normal,24.98,1.7772,-0.1285,0.3805,0.2274,-0.3484,0.6402,-0.0038,-0.0083
+tilt -2 deg about Z (turned in the recess),cal,fast,32.335,1.7772,0.1271,-0.2575,-0.1877,-0.1204,0.2115,-0.0038,-0.0083
+tilt -2 deg about Z (turned in the recess),cal,open,24.951,1.7772,-0.1266,0.3655,0.2325,-0.3484,0.6399,-0.0038,-0.0083
+tilt -2 deg about Z (turned in the recess),cal,closed_slow,21.642,1.7772,-0.1035,0.0559,0.0208,-0.189,0.3336,-0.0038,-0.0083
+all at once,cad,normal,24.98,,0.0965,-3.5956,1.8093,0.9292,0.109,1.9667,-0.708
+all at once,cad,fast,32.335,,0.1169,-3.6234,1.7831,0.8947,0.1767,1.9667,-0.708
+all at once,cad,open,24.951,,0.0926,-3.6225,1.8052,0.93,0.1084,1.9667,-0.708
+all at once,cad,closed_slow,21.642,,-0.092,-3.2801,1.9904,0.828,0.2987,1.9667,-0.708
+all at once,cal,normal,24.98,2.8296,0.0965,-0.2208,-0.1709,-0.0665,0.109,-0.0133,0.005
+all at once,cal,fast,32.335,2.8296,0.1169,-0.2492,-0.1971,-0.1011,0.1767,-0.0133,0.005
+all at once,cal,open,24.951,2.8296,0.0926,-0.2089,-0.1727,-0.0657,0.1084,-0.0133,0.005
+all at once,cal,closed_slow,21.642,2.8296,-0.092,0.0656,0.0104,-0.1677,0.2987,-0.0133,0.005
+"sensor noise, ball strike (CAD pose)",cad,normal_1,24.98,,0.0709,-0.237,-0.1579,-0.0825,0.1379,-0.0053,0.0012
+"sensor noise, ball strike (CAD pose)",cad,fast_1,32.335,,0.1024,-0.2632,-0.1925,-0.116,0.2011,-0.0026,0.0041
+"sensor noise, ball strike (CAD pose)",cad,open_1,24.951,,0.0613,-0.2311,-0.1621,-0.0793,0.1393,-0.0014,-0.0001
+"sensor noise, ball strike (CAD pose)",cad,closed_slow_1,21.642,,-0.1026,-0.4974,-0.2939,0.0436,-0.095,0.0015,0.0003
+"sensor noise, ball strike (CAD pose)",cad,normal_2,24.98,,0.0757,-0.238,-0.1555,-0.0918,0.1503,-0.0052,-0.0033
+"sensor noise, ball strike (CAD pose)",cad,fast_2,32.335,,0.0974,-0.2607,-0.1829,-0.1239,0.2048,-0.0001,-0.0076
+"sensor noise, ball strike (CAD pose)",cad,open_2,24.951,,0.0657,-0.2254,-0.1571,-0.0839,0.144,-0.0003,-0.0075
+"sensor noise, ball strike (CAD pose)",cad,closed_slow_2,21.642,,-0.0869,-0.527,-0.3122,0.0708,-0.103,0.0043,-0.0004
+"sensor noise, ball strike (CAD pose)",cad,normal_3,24.98,,0.0564,-0.2513,-0.1468,-0.0696,0.1565,0.0003,0.0017
+"sensor noise, ball strike (CAD pose)",cad,fast_3,32.335,,0.1089,-0.2694,-0.1901,-0.1071,0.1985,0.0011,0.0007
+"sensor noise, ball strike (CAD pose)",cad,open_3,24.951,,0.0717,-0.221,-0.1694,-0.0875,0.1212,-0.0001,-0.0078
+"sensor noise, ball strike (CAD pose)",cad,closed_slow_3,21.642,,-0.0906,-0.5091,-0.3195,0.0483,-0.0998,0.001,-0.0005

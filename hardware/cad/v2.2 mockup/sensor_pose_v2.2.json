@@ -1,0 +1,106 @@
+{
+ "kind": "sensor_pose",
+ "name": "LSM6DSV320X in the v2.2 7-iron head",
+ "head": "v2.2",
+ "heads": [
+  "head_7iron_v2.2.json",
+  "head_7iron_v2.2_B.json",
+  "head_7iron_v2.2_BI.json"
+ ],
+ "units": "mm",
+ "hand": "right",
+ "note": "Head axes: x heel->toe, y toward the target, z up (the frame file's). Same for prototypes A, B and BI. Written by scripts/sensor_pose.py; don't edit by hand.",
+ "rotation_head_from_sensor": [
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.515038,
+   0.0,
+   -0.857167
+  ],
+  [
+   -0.857167,
+   0.0,
+   -0.515038
+  ]
+ ],
+ "sensor_axes": {
+  "x": "down the face",
+  "y": "toward the toe",
+  "z": "into the head, away from the target"
+ },
+ "chip_centre": [
+  45.725,
+  -14.117,
+  14.728
+ ],
+ "chip_centre_uvw": [
+  45.725,
+  19.895,
+  -4.515
+ ],
+ "face_centre": [
+  50.0,
+  -12.361,
+  20.572
+ ],
+ "shaft_axis_point": [
+  12.0,
+  -6.875,
+  0.0
+ ],
+ "shaft_axis_dir": [
+  -0.45399,
+  0.0,
+  0.891007
+ ],
+ "loft_deg": 31.0,
+ "lie_deg": 63.0,
+ "in_sensor_axes": {
+  "shaft": [
+   -0.763742,
+   -0.45399,
+   -0.458903
+  ],
+  "face": [
+   0.0,
+   0.0,
+   -1.0
+  ],
+  "up_at_address": [
+   -0.857167,
+   0.0,
+   -0.515038
+  ],
+  "sensor_to_face_m": [
+   -0.00411,
+   0.00427,
+   -0.00451
+  ]
+ },
+ "tolerance": {
+  "chip_on_card_mm": 0.4,
+  "recess_gap_each_side_mm": [
+   0.025,
+   0.025
+  ],
+  "card_thickness_mm": 0.2,
+  "tilt_deg": 2.0,
+  "notes": [
+   "chip position on the card read off the data brief's photo, not from a drawing",
+   "recess gap with the card centred, 0.025 mm since the 2026-12-21 fit test; heads printed before 2026-12-21 have 0.1 mm each side (30.95 x 18.45), before 2026-12-18 16:38 0.25 mm (31.25 x 18.75)",
+   "tilt: card not seated flat, pins not clipped flush, or the cover pad pushing unevenly (assumed limit)"
+  ]
+ },
+ "sources": [
+  "scripts/build.py (stev, rec_depth, face_wall)",
+  "wiring/wires22.py (pin 1 top-toe)",
+  "head_7iron_v2.2_B.json",
+  "DS14623 Rev 3 Fig. 5",
+  "DB5503 Rev 1 cover photo + Fig. 1",
+  "2026-11-26_bench_06"
+ ]
+}

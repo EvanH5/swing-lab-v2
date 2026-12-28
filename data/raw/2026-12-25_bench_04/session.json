@@ -1,0 +1,18 @@
+{
+  "name": "2026-12-25_bench_04",
+  "club": "bench",
+  "clubs": [
+    "bench"
+  ],
+  "notes": "soldered XIAO + STEVAL, after the wire-by-wire check found bad contact at gyro 22-D9 (rework not described yet), wires covered / held away from the joints as asked, hand swings ending in a tap on the palm (bench test 9 repeat), USB, firmware 0.9.2, armed over USB",
+  "source": "live",
+  "port": "/dev/cu.usbmodem101",
+  "start": "2026-12-25T15:15:42.441",
+  "end": "2026-12-25T15:16:46.008",
+  "who_am_i": null,
+  "counts": {
+    "swings": 2,
+    "static_tests": 0,
+    "tempo_found": 0
+  }
+}

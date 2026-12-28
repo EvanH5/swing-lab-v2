@@ -1,0 +1,18 @@
+{
+  "name": "2026-12-03_bench_01",
+  "club": "bench",
+  "clubs": [
+    "bench"
+  ],
+  "notes": "0.6.0 upload check (a23b8a7): boot lines, b f l i x, still test n",
+  "source": "live",
+  "port": "/dev/cu.usbmodem101",
+  "start": "2026-12-03T22:33:09.462",
+  "end": "2026-12-03T22:33:46.144",
+  "who_am_i": "0x73",
+  "counts": {
+    "swings": 0,
+    "static_tests": 1,
+    "tempo_found": 0
+  }
+}

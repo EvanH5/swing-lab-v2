@@ -1,0 +1,255 @@
+---
+import { existsSync } from 'node:fs';
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Photo from '../components/Photo.astro';
+import Link from '../components/Link.astro';
+import Charts from '../components/Charts.astro';
+import { image, pdfPages } from '../content/images';
+import { files, interests, site, video } from '../content/site';
+import * as lab from '../content/swing-lab';
+import { about, research, skills } from '../content/more';
+
+const has = (f: string) => (existsSync(`public/${f}`) ? f : null);
+const pdf = has(files.portfolio);
+const resume = has(files.resume);
+const film = video.file && has(video.file);
+const nav = [['swing-lab', 'Swing Lab'], ['portfolio', 'Portfolio PDF'], ['skills', 'Skills'], ['research', 'Research'], ['about', 'About'], ['contact', 'Contact']];
+const parts = [['overview', 'Project overview'], ['development', 'Prototype development'], ['electronics', 'Electronics and embedded systems'], ['mechanical', 'Mechanical engineering'], ['testing', 'Experimental testing'], ['decisions', 'Challenges and decisions'], ['status', 'Current development'], ['future', 'Future plans']];
+const labels = [ // hero photo: x and y of the part, then where its label sits, all in percent
+  { text: 'Arm button wires', x: 12, y: 20, lx: 24, ly: 12, side: 'r' },
+  { text: '3D-printed head, cover\u00a0off', x: 69, y: 36, lx: 69, ly: 15, side: 'c' },
+  { text: 'LiPo battery, over the motion sensor', x: 50, y: 76, lx: 41, ly: 95, side: 'c' },
+  { text: 'XIAO controller and LED\u00a0resistors', x: 71, y: 76, lx: 80, ly: 95, side: 'c' },
+];
+---
+<Base title={site.title} description={site.description}>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="me" href="#home">{site.name}</a>
+      <nav aria-label="Main" class="wide">{nav.map(([id, t]) => <a href={`#${id}`}>{t}</a>)}</nav>
+      <details class="menu"><summary>Menu</summary><nav aria-label="Main, small screens">{nav.map(([id, t]) => <a href={`#${id}`}>{t}</a>)}</nav></details>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="home">
+      <div class="wrap">
+        <div class="say">
+          <h1>{site.name}</h1>
+          <p class="role">{site.subtitle.split(' | ').map((s) => <span>{s}</span>)}</p>
+          <p class="intro">{site.intro}</p>
+          <p class="row">
+            <Link href={pdf && '#portfolio'} todo="Engineering portfolio PDF" kind="main">View engineering portfolio</Link>
+            <Link href={site.swingLabRepo} todo="Swing Lab repository address" newTab>Explore Swing Lab on GitHub</Link>
+          </p>
+        </div>
+        <figure>
+          <div class="shot">
+            <Image src={image('photos/hero-head-open.jpg')} alt="Swing Lab prototype V2 during assembly: an open 3D-printed club head holding a battery, controller and motion sensor." widths={[480, 800, 1200, 1686]} sizes="(min-width: 1000px) 58vw, 100vw" loading="eager" fetchpriority="high" />
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{labels.map((l) => <line x1={l.x} y1={l.y} x2={l.side === 'r' ? l.lx - 1 : l.x} y2={l.ly > l.y ? l.ly - 3 : l.side === 'r' ? l.ly : l.ly + 3} />)}</svg>
+            {labels.map((l) => <i style={`left:${l.x}%;top:${l.y}%`}></i>)}
+            {labels.map((l) => <span class={l.side} style={`left:${l.lx}%;top:${l.ly}%`}>{l.text}</span>)}
+          </div>
+          <figcaption>Swing Lab prototype V2 during assembly. <a href="#swing-lab">See the project</a></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="interests" aria-labelledby="i-h">
+      <div class="wrap"><h2 id="i-h">What I work on</h2><div class="four">{interests.map((i) => <div><h3>{i.title}</h3><p>{i.text}</p></div>)}</div></div>
+    </section>
+
+    <section class="lab" id="swing-lab">
+      <div class="wrap head">
+        <div><h2>{lab.intro.title}</h2><p class="lead">{lab.intro.text}</p></div>
+        <dl class="state">{lab.intro.status.map(([v, t]) => <div><dt>{v}</dt><dd>{t}</dd></div>)}</dl>
+      </div>
+      <div class="wrap whole">
+        <Photo src="photos/v2-club.jpg" sizes="(min-width: 1240px) 1130px, 92vw" alt="The whole V2 club on a green mat: gray grip, steel shaft, green printed hosel and black printed head with the battery and controller showing." caption="Prototype V2, assembled except for its back cover. It has not been swung as a golf club yet." />
+      </div>
+      <div class="wrap split">
+        <nav class="toc" aria-label="Swing Lab sections">{parts.map(([id, t]) => <a href={`#${id}`}>{t}</a>)}</nav>
+        <div class="body">
+
+          <section id="overview">
+            <h3>Project overview</h3>
+            <div class="three">
+              <div><h4>Motivation</h4><p>{lab.overview.motivation}</p></div>
+              <div><h4>Engineering problem</h4><p>{lab.overview.problem}</p></div>
+              <div><h4>Intended function</h4><p>{lab.overview.function}</p></div>
+            </div>
+            <h4>Accuracy goals, set before building</h4>
+            <table class="stack">
+              <thead><tr><th>Measurement</th><th>Average error</th><th>Reference</th><th>Result so far</th></tr></thead>
+              <tbody>{lab.overview.goals.map((r) => <tr>{r.map((c, i) => <td data-l={['Measurement', 'Average error', 'Reference', 'Result so far'][i]}>{c}</td>)}</tr>)}</tbody>
+            </table>
+          </section>
+
+          <section id="development">
+            <h3>Prototype development</h3>
+            <Photo src="photos/v1-on-club.jpg" sizes="(min-width: 1080px) 960px, 92vw" alt="An approach wedge with an Arduino clamped near the grip, white wires along the shaft and a sensor taped to the face." caption="Prototype V1 on an approach wedge: Arduino near the grip, wires along the shaft, sensor on the face." />
+            <ol class="steps">{lab.steps.map((s) => (
+              <li><Photo src={s.image} alt={s.alt} caption={s.caption} ratio="4/3" /><div><h4><b class={s.version.toLowerCase()}>{s.version}</b> {s.title}</h4><p>{s.text}</p></div></li>
+            ))}</ol>
+            <h4>What changed from V1 to V2</h4>
+            <table class="cmp">
+              <thead><tr><th>Part or setting</th><th>V1</th><th>V2</th></tr></thead>
+              <tbody>{lab.specs.map(([a, b, c]) => <tr><th scope="row">{a}</th><td>{b}</td><td>{c}</td></tr>)}</tbody>
+            </table>
+          </section>
+
+          <section id="electronics">
+            <h3>Electronics and embedded systems</h3>
+            <div class="wideimg"><Photo src="figures/architecture.png" fit="contain" sizes="(min-width: 1000px) 900px, 92vw" alt="Block diagram of V2. The motion sensor sends data over SPI to the XIAO, which buffers, analyzes and stores swings, then sends them over USB or Bluetooth. Club angles and the phone app are marked as simulated only." caption="V2 architecture. Solid outlines have run on the physical board. Dashed outlines have only been simulated." /></div>
+            <div class="defs">{lab.electronics.map((e) => <div><h4>{e.title}</h4><p>{e.text}</p></div>)}</div>
+          </section>
+
+          <section id="mechanical">
+            <h3>Mechanical engineering</h3>
+            <p class="lead">The head has to look like a 7-iron, hold every part still, and keep the hosel attached.</p>
+            <div class="trio">{lab.heads.map((h) => <div><Photo src={h.image} alt={h.alt} ratio="8/5" /><h4>{h.name}</h4><p>{h.text}</p></div>)}</div>
+            <div class="duo">
+              <Photo src="figures/club-head-v2-2.png" fit="contain" ratio="17/10" alt="CAD model of club head v2.2: the face with its hosel, the pockets inside, and the inside of the cover." caption="Club head v2.2" />
+              <div>
+                <h4>What each print changed</h4>
+                <table class="stack">
+                  <thead><tr><th>Constraint</th><th>What the print showed</th><th>Change</th></tr></thead>
+                  <tbody>{lab.fits.map((r) => <tr>{r.map((c, i) => <td data-l={['Constraint', 'Result', 'Change'][i]}>{c}</td>)}</tr>)}</tbody>
+                </table>
+              </div>
+            </div>
+            <div class="trio">
+              <div><Photo src="figures/joint-tongue-groove.png" fit="contain" ratio="8/5" alt="CAD model of a curved tongue on the hosel sliding into a matching groove in the head." /><h4>Tongue and groove joint</h4><p>Replaced a two-pin joint that broke in my hand test.</p></div>
+              <div><Photo src="photos/v2-button.jpg" ratio="8/5" alt="A round metal push button in the end of a gray golf grip, set in a bright green printed disk." /><h4>Arm button insert</h4><p>Best of three sizes, with a 27 mm disk that covers the cuts in the grip.</p></div>
+              <div><Photo src="figures/arduino-cradle.png" ratio="8/5" alt="Fusion 360 model of a two-part clamp that holds an Arduino on a golf shaft." /><h4>Arduino cradle</h4><p>The V1 clamp I designed in Fusion 360 and printed.</p></div>
+            </div>
+          </section>
+
+          <section id="testing">
+            <h3>Experimental testing</h3>
+            <div class="res">{[lab.results.v1, lab.results.v2].map((r, i) => (
+              <div class={i ? 'two' : 'one'}><h4>{r.name}</h4><p>{r.note}</p><dl>{r.items.map((x) => <div><dt>{x.value}</dt><dd>{x.text}</dd></div>)}</dl></div>
+            ))}</div>
+            <div class="pair"><Charts kind="clip" /><Charts kind="tap" /></div>
+            <Charts kind="tempo" />
+            <div class="limits"><h4>What these results do not show</h4><ul>{lab.notProven.map((t) => <li>{t}</li>)}</ul></div>
+          </section>
+
+          <section id="decisions">
+            <h3>Challenges and engineering decisions</h3>
+            <div class="fix">{lab.challenges.map((c) => (
+              <article class:list={[c.image && 'pic']}>
+                <h4>{c.title}</h4>
+                <dl><div><dt>What happened</dt><dd>{c.found}</dd></div><div><dt>What I decided</dt><dd>{c.decision}</dd></div></dl>
+                {c.image && <Photo src={c.image} alt={c.alt!} caption={c.caption} ratio="4/3" sizes="(min-width: 900px) 240px, 92vw" />}
+              </article>
+            ))}</div>
+          </section>
+
+          <section id="status">
+            <h3>Current development</h3>
+            <div class="three lists">{lab.status.map((s) => <div><h4>{s.name}</h4><ul>{s.items.map((i) => <li>{i}</li>)}</ul></div>)}</div>
+            <div class="roles">
+              <h4>Who did what</h4>
+              <p>{lab.roles.text}</p>
+              <div class="duo"><div><h5>My work</h5><ul>{lab.roles.mine.map((i) => <li>{i}</li>)}</ul></div><div><h5>With AI assistance</h5><ul>{lab.roles.assisted.map((i) => <li>{i}</li>)}</ul></div></div>
+            </div>
+          </section>
+
+          <section id="future">
+            <h3>Future plans</h3>
+            <p class="credit">{lab.future.text}</p>
+            <div class="pair plans">{lab.future.items.map((f) => (
+              <div><Photo src={f.image} alt={f.alt} fit="contain" ratio="2/1" caption="Mockup of future plans" /><h4>{f.title}</h4><p>{f.text}</p></div>
+            ))}</div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="paper" id="portfolio">
+      <div class="wrap">
+        <div class="headrow">
+          <div><h2>Swing Lab Engineering Development Portfolio</h2><p>{pdfPages.length || 12} pages on the requirements, prototypes, tests, failures and next steps.</p></div>
+          <p class="row"><Link href={pdf} todo="Engineering portfolio PDF" kind="main" newTab>Open the PDF</Link><Link href={pdf} todo="Engineering portfolio PDF" download>Download</Link></p>
+        </div>
+        {pdfPages.length > 0 && (
+          <div class="reader">
+            <div class="pages" tabindex="0" role="region" aria-label="Portfolio preview, scrolls sideways">
+              {pdfPages.map((p, i) => <Image src={p} alt={`Page ${i + 1} of the portfolio`} widths={[420, 760, 1100]} sizes="(min-width: 700px) 420px, 82vw" loading="lazy" />)}
+            </div>
+            <p class="turn"><button type="button" data-turn="-1">Previous page</button><span aria-live="polite">Page 1 of {pdfPages.length}</span><button type="button" data-turn="1">Next page</button></p>
+          </div>
+        )}
+      </div>
+    </section>
+
+    <section class="code" id="github">
+      <div class="wrap duo">
+        <div><h2>Swing Lab on GitHub</h2><p>{lab.repo.text}</p>
+          <p class="row"><Link href={site.swingLabRepo} todo="Swing Lab repository address" kind="main" newTab>Swing Lab repository</Link></p></div>
+        <dl class="lines">{lab.repo.contents.map((r) => <div><dt>{r.title}</dt><dd>{r.text}</dd></div>)}</dl>
+      </div>
+    </section>
+
+    {(video.embedUrl || film || site.showPlaceholders) && (
+      <section class="video" id="video">
+        <div class="wrap duo">
+          <div class="screen">
+            {video.embedUrl ? <iframe src={video.embedUrl} title="Swing Lab demonstration video" loading="lazy" allowfullscreen></iframe>
+              : film ? <video src={film} controls preload="metadata"></video>
+              : <div class="empty" data-todo="Demonstration video"><strong>Demonstration video to come</strong><span>It will be filmed once V2 is finished and tested.</span></div>}
+          </div>
+          <div><h2>Demonstration video</h2>{!(video.embedUrl || film) && <p>A two to three minute video is planned. It will show:</p>}<ul>{video.planned.map((p) => <li>{p}</li>)}</ul></div>
+        </div>
+      </section>
+    )}
+
+    <section class="skills" id="skills">
+      <div class="wrap">
+        <div class="headrow"><h2>Technical skills</h2><p class="key"><span><i class="dot"></i>Hands-on work I did myself</span><span><i class="dot help"></i>Done with AI assistance, or still learning</span></p></div>
+        <div class="grid2">{skills.map((g) => (
+          <div><h3>{g.group}</h3><ul>{g.items.map((s) => <li><i class:list={['dot', s.help && 'help']}></i><div><strong>{s.name}</strong><span class="sr">{s.help ? ' (with AI assistance or still learning)' : ' (my own work)'}</span><p>{s.proof}</p></div></li>)}</ul></div>
+        ))}</div>
+      </div>
+    </section>
+
+    <section class="more" id="research">
+      <div class="wrap">
+        <h2>Additional engineering and research</h2>
+        {research.map((r) => <article class="duo"><div><h3>{r.title}</h3><p class="when">{r.status}</p></div><div><p>{r.text}</p><p>{r.note}</p>{r.link && <p><a href={r.link}>Read more</a></p>}</div></article>)}
+        <p class="next">Future projects will be added here.</p>
+      </div>
+    </section>
+
+    <section class="about" id="about">
+      <div class="wrap duo"><div><h2>About me</h2>{about.text.map((t) => <p>{t}</p>)}</div>
+        <dl class="lines">{about.facts.map(([a, b]) => <div><dt>{a}</dt><dd>{b}</dd></div>)}</dl></div>
+    </section>
+
+    <section class="contact" id="contact">
+      <div class="wrap duo">
+        <div><h2>Resume and contact</h2><p>I am interested in engineering internships, university research and other technical positions.</p>
+          <p class="row"><Link href={resume} todo="Resume PDF" kind="main" download>Download resume</Link><Link href={pdf} todo="Engineering portfolio PDF" newTab>Engineering portfolio PDF</Link></p></div>
+        <dl class="lines">
+          {[
+            ['Email', site.email, site.email && `mailto:${site.email}`, 'Email address'],
+            ['LinkedIn', site.linkedin, site.linkedin, 'LinkedIn address'],
+            ['GitHub', site.swingLabRepo, site.swingLabRepo, 'Swing Lab repository address'],
+          ].map(([name, text, href, todo]) => (href || site.showPlaceholders) && (
+            <div><dt>{name}</dt><dd>{href ? <a href={href}>{text!.replace(/^https?:\/\/(www\.)?/, '')}</a> : <span class="missing" data-todo={todo}>To be added</span>}</dd></div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap"><span>{site.name}</span><a href="#home">Back to top</a></div></footer>
+
+  <dialog id="viewer" aria-label="Full-size image">
+    <img alt="" /><div class="bar"><p></p><span><button type="button" data-step="-1">Previous</button><button type="button" data-step="1">Next</button><button type="button" data-close>Close</button></span></div>
+  </dialog>
+  <div id="tip" role="status" hidden></div>
+  <script>import '../scripts/site';</script>
+</Base>

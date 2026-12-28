@@ -1,0 +1,3 @@
+#include "Generated.xcconfig"
+// This Mac's signing team (not in Git): ios/Flutter/Signing.xcconfig, see app/README.md
+#include? "Signing.xcconfig"

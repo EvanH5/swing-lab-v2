@@ -1,0 +1,56 @@
+// Skills, research, future projects and the About section.
+
+// help: true marks work done with AI assistance or still being learned. No proficiency levels on purpose.
+export const skills = [
+  { group: 'Electronics and Hardware', items: [
+    { name: 'Circuit design fundamentals', proof: 'Sensor, button, LED and battery circuits', help: true },
+    { name: 'Sensor integration', proof: 'MPU-6050 and LSM6DSV320X, wired and mounted' },
+    { name: 'Soldering and electronics assembly', proof: 'The complete V2 build' },
+    { name: 'Hardware troubleshooting', proof: 'Sensor dropouts traced to one wire' },
+  ] },
+  { group: 'Embedded Systems', items: [
+    { name: 'XIAO nRF52840', proof: 'V2 controller', help: true },
+    { name: 'SPI communication', proof: '8 MHz link to the motion sensor', help: true },
+    { name: 'Accelerometer and gyroscope integration', proof: 'Two sensors, on two prototypes', help: true },
+    { name: 'Bluetooth communication', proof: 'Swings sent without a cable', help: true },
+    { name: 'Sensor calibration and data acquisition', proof: 'Six-face and full-turn tests run by hand' },
+  ] },
+  { group: 'Mechanical Engineering', items: [
+    { name: 'CAD', proof: 'Fusion 360: Arduino cradle and USB adapters' },
+    { name: '3D printing', proof: 'Heads, hosels, covers and test pieces' },
+    { name: 'Mechanical prototyping', proof: 'Printed, glued and broken by hand' },
+    { name: 'Physical integration', proof: 'Electronics fitted inside a club head' },
+  ] },
+  { group: 'Experimental Engineering', items: [
+    { name: 'Measurement validation', proof: '19 swings compared with 240 fps video' },
+    { name: 'Data collection', proof: 'Every swing made and recorded myself' },
+    { name: 'Calibration', proof: 'Accelerometer and gyroscope' },
+    { name: 'Experimental testing', proof: 'Goals set before the tests' },
+    { name: 'Technical documentation', proof: 'Engineering notebook and portfolio', help: true },
+  ] },
+];
+
+// Add a project by copying an entry. status is free text, link is optional.
+export const research = [
+  {
+    title: 'AI agents in engineering workflows',
+    status: 'Ongoing research initiative',
+    text: 'A peer and I are studying how AI agents can be implemented in engineering workflows. Swing Lab is where I use one in practice. We intend to seek academic mentorship.',
+    note: 'No results have been published.',
+    link: null as string | null,
+  },
+];
+
+export const about = {
+  text: [
+    'I am an engineering-focused student interested in electrical engineering and electronics. I work by building something, testing it and finding out where it fails.',
+    'I started Swing Lab on my own, outside of any school assignment. I am looking for internships and research work where I can keep working with real hardware, and I am drawn to experimental and interdisciplinary problems.',
+  ],
+  facts: [
+    ['Focus', 'Electrical engineering and electronics'],
+    ['Independent work', 'Founder of independent engineering projects, including Swing Lab'],
+    ['Athletics', 'Varsity golfer'],
+    ['Organizations', 'Technical leadership and extracurricular organizations'],
+    ['Research interests', 'Experimental research and interdisciplinary engineering'],
+  ],
+};

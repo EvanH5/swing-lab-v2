@@ -1,0 +1,695 @@
+{
+ "simulated": true,
+ "head": "v2.2",
+ "builds": 40,
+ "swings_per_build": 10,
+ "seed": 1,
+ "failed": [
+  {
+   "variant": "all",
+   "build": 22,
+   "swing": 9,
+   "why": "takeaway start is before the buffer"
+  },
+  {
+   "variant": "cad",
+   "build": 22,
+   "swing": 9,
+   "why": "takeaway start is before the buffer"
+  }
+ ],
+ "metrics": {
+  "speed": {
+   "name": "Club head speed",
+   "unit": "%",
+   "goal_avg": 2,
+   "goal_every": 5,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.566,
+    "p95": 1.414,
+    "max": 2.941,
+    "mean": 0.056,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.531,
+    "swing_sd": 0.53
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.353,
+    "p95": 1.134,
+    "max": 3.068,
+    "mean": -0.013,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.19,
+    "swing_sd": 0.51
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.384,
+    "p95": 0.967,
+    "max": 1.868,
+    "mean": 0.025,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.464,
+    "swing_sd": 0.165
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.077,
+    "p95": 0.228,
+    "max": 0.354,
+    "mean": -0.037,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.057,
+    "swing_sd": 0.091
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 0.566,
+    "p95": 1.414,
+    "max": 2.941,
+    "mean": 0.056,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.531,
+    "swing_sd": 0.53
+   }
+  },
+  "tempo": {
+   "name": "Tempo ratio",
+   "unit": "%",
+   "goal_avg": 4,
+   "goal_every": 8,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.388,
+    "p95": 1.118,
+    "max": 2.631,
+    "mean": -0.129,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.23,
+    "swing_sd": 0.53
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.392,
+    "p95": 1.19,
+    "max": 2.627,
+    "mean": -0.131,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.238,
+    "swing_sd": 0.541
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.214,
+    "p95": 0.515,
+    "max": 0.715,
+    "mean": -0.196,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.207,
+    "swing_sd": 0.171
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.208,
+    "p95": 0.484,
+    "max": 0.678,
+    "mean": -0.194,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.202,
+    "swing_sd": 0.165
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 0.388,
+    "p95": 1.118,
+    "max": 2.631,
+    "mean": -0.129,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.23,
+    "swing_sd": 0.53
+   }
+  },
+  "back": {
+   "name": "Backswing time",
+   "unit": "ms",
+   "goal_avg": 10,
+   "goal_every": 25,
+   "all": {
+    "n": 399,
+    "mean_abs": 1.641,
+    "p95": 4.256,
+    "max": 9.604,
+    "mean": -1.149,
+    "within_goal_pct": 100.0,
+    "club_sd": 1.319,
+    "swing_sd": 1.745
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 1.657,
+    "p95": 4.319,
+    "max": 9.604,
+    "mean": -1.154,
+    "within_goal_pct": 100.0,
+    "club_sd": 1.331,
+    "swing_sd": 1.789
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 1.332,
+    "p95": 2.062,
+    "max": 2.402,
+    "mean": -1.332,
+    "within_goal_pct": 100.0,
+    "club_sd": 1.351,
+    "swing_sd": 0.405
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 1.324,
+    "p95": 1.97,
+    "max": 2.313,
+    "mean": -1.324,
+    "within_goal_pct": 100.0,
+    "club_sd": 1.33,
+    "swing_sd": 0.406
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 1.641,
+    "p95": 4.256,
+    "max": 9.604,
+    "mean": -1.149,
+    "within_goal_pct": 100.0,
+    "club_sd": 1.319,
+    "swing_sd": 1.745
+   }
+  },
+  "down": {
+   "name": "Downswing time",
+   "unit": "ms",
+   "goal_avg": 10,
+   "goal_every": 25,
+   "all": {
+    "n": 399,
+    "mean_abs": 1.152,
+    "p95": 3.855,
+    "max": 8.302,
+    "mean": 0.142,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.616,
+    "swing_sd": 1.703
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 1.164,
+    "p95": 3.888,
+    "max": 8.302,
+    "mean": 0.142,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.645,
+    "swing_sd": 1.729
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.543,
+    "p95": 1.551,
+    "max": 2.042,
+    "mean": 0.324,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.395,
+    "swing_sd": 0.624
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.522,
+    "p95": 1.509,
+    "max": 1.992,
+    "mean": 0.323,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.376,
+    "swing_sd": 0.606
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 1.152,
+    "p95": 3.855,
+    "max": 8.302,
+    "mean": 0.142,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.616,
+    "swing_sd": 1.703
+   }
+  },
+  "face": {
+   "name": "Face angle at impact",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 2,
+   "all": {
+    "n": 399,
+    "mean_abs": 1.024,
+    "p95": 2.366,
+    "max": 6.23,
+    "mean": -0.343,
+    "within_goal_pct": 90.0,
+    "club_sd": 1.039,
+    "swing_sd": 0.791
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.631,
+    "p95": 1.625,
+    "max": 4.873,
+    "mean": -0.317,
+    "within_goal_pct": 96.8,
+    "club_sd": 0.41,
+    "swing_sd": 0.792
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.854,
+    "p95": 1.815,
+    "max": 2.494,
+    "mean": -0.298,
+    "within_goal_pct": 97.0,
+    "club_sd": 0.996,
+    "swing_sd": 0.291
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.536,
+    "p95": 1.212,
+    "max": 1.618,
+    "mean": -0.406,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.59,
+    "swing_sd": 0.284
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 1.996,
+    "p95": 5.438,
+    "max": 8.383,
+    "mean": -0.245,
+    "within_goal_pct": 63.4,
+    "club_sd": 2.552,
+    "swing_sd": 0.795
+   }
+  },
+  "dyn_loft": {
+   "name": "Loft at impact",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 2,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.587,
+    "p95": 1.309,
+    "max": 3.558,
+    "mean": -0.229,
+    "within_goal_pct": 99.5,
+    "club_sd": 0.539,
+    "swing_sd": 0.52
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.436,
+    "p95": 1.068,
+    "max": 2.89,
+    "mean": -0.242,
+    "within_goal_pct": 99.8,
+    "club_sd": 0.291,
+    "swing_sd": 0.504
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.395,
+    "p95": 1.021,
+    "max": 1.652,
+    "mean": -0.227,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.467,
+    "swing_sd": 0.203
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.302,
+    "p95": 0.683,
+    "max": 0.928,
+    "mean": -0.186,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.315,
+    "swing_sd": 0.192
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 1.013,
+    "p95": 2.44,
+    "max": 4.584,
+    "mean": -0.319,
+    "within_goal_pct": 89.7,
+    "club_sd": 1.206,
+    "swing_sd": 0.52
+   }
+  },
+  "path": {
+   "name": "Swing path",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 2,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.998,
+    "p95": 2.498,
+    "max": 6.507,
+    "mean": 0.035,
+    "within_goal_pct": 88.5,
+    "club_sd": 1.049,
+    "swing_sd": 0.754
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.496,
+    "p95": 1.596,
+    "max": 5.165,
+    "mean": -0.061,
+    "within_goal_pct": 97.0,
+    "club_sd": 0.241,
+    "swing_sd": 0.75
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.839,
+    "p95": 1.861,
+    "max": 2.466,
+    "mean": 0.045,
+    "within_goal_pct": 97.0,
+    "club_sd": 1.005,
+    "swing_sd": 0.168
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.109,
+    "p95": 0.27,
+    "max": 0.56,
+    "mean": -0.051,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.071,
+    "swing_sd": 0.123
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 1.97,
+    "p95": 4.867,
+    "max": 8.696,
+    "mean": -0.231,
+    "within_goal_pct": 59.4,
+    "club_sd": 2.504,
+    "swing_sd": 0.759
+   }
+  },
+  "attack": {
+   "name": "Attack angle",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 2,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.62,
+    "p95": 1.601,
+    "max": 2.866,
+    "mean": 0.218,
+    "within_goal_pct": 98.7,
+    "club_sd": 0.598,
+    "swing_sd": 0.547
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.393,
+    "p95": 1.153,
+    "max": 2.504,
+    "mean": 0.103,
+    "within_goal_pct": 99.5,
+    "club_sd": 0.195,
+    "swing_sd": 0.526
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.493,
+    "p95": 1.199,
+    "max": 2.046,
+    "mean": 0.242,
+    "within_goal_pct": 99.5,
+    "club_sd": 0.577,
+    "swing_sd": 0.248
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.207,
+    "p95": 0.534,
+    "max": 1.074,
+    "mean": 0.112,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.136,
+    "swing_sd": 0.234
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 0.62,
+    "p95": 1.601,
+    "max": 2.866,
+    "mean": 0.218,
+    "within_goal_pct": 98.7,
+    "club_sd": 0.598,
+    "swing_sd": 0.547
+   }
+  },
+  "lean": {
+   "name": "Shaft lean at impact",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 2,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.494,
+    "p95": 1.102,
+    "max": 1.76,
+    "mean": 0.368,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.407,
+    "swing_sd": 0.456
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.462,
+    "p95": 0.992,
+    "max": 1.721,
+    "mean": 0.347,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.369,
+    "swing_sd": 0.439
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.409,
+    "p95": 0.915,
+    "max": 1.304,
+    "mean": 0.361,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.399,
+    "swing_sd": 0.302
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.391,
+    "p95": 0.823,
+    "max": 1.003,
+    "mean": 0.347,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.36,
+    "swing_sd": 0.298
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 0.505,
+    "p95": 1.133,
+    "max": 1.799,
+    "mean": 0.38,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.426,
+    "swing_sd": 0.457
+   }
+  },
+  "dyn_lie": {
+   "name": "Lie at impact",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 2,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.414,
+    "p95": 0.937,
+    "max": 1.616,
+    "mean": -0.121,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.397,
+    "swing_sd": 0.331
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.228,
+    "p95": 0.659,
+    "max": 1.563,
+    "mean": 0.037,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.09,
+    "swing_sd": 0.318
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.346,
+    "p95": 0.78,
+    "max": 0.913,
+    "mean": -0.151,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.406,
+    "swing_sd": 0.074
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.008,
+    "p95": 0.016,
+    "max": 0.026,
+    "mean": -0.001,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.008,
+    "swing_sd": 0.004
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 0.74,
+    "p95": 1.941,
+    "max": 2.849,
+    "mean": -0.012,
+    "within_goal_pct": 95.2,
+    "club_sd": 0.895,
+    "swing_sd": 0.344
+   }
+  },
+  "addr_loft": {
+   "name": "Loft at address",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 1.5,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.447,
+    "p95": 0.988,
+    "max": 3.213,
+    "mean": -0.002,
+    "within_goal_pct": 98.7,
+    "club_sd": 0.447,
+    "swing_sd": 0.367
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.238,
+    "p95": 0.768,
+    "max": 2.577,
+    "mean": -0.023,
+    "within_goal_pct": 99.5,
+    "club_sd": 0.118,
+    "swing_sd": 0.367
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.31,
+    "p95": 0.69,
+    "max": 1.177,
+    "mean": -0.009,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.398,
+    "swing_sd": 0.003
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.197,
+    "p95": 0.445,
+    "max": 0.554,
+    "mean": 0.034,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.247,
+    "swing_sd": 0.0
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 0.916,
+    "p95": 2.425,
+    "max": 4.247,
+    "mean": -0.084,
+    "within_goal_pct": 82.7,
+    "club_sd": 1.16,
+    "swing_sd": 0.366
+   }
+  },
+  "addr_lie": {
+   "name": "Lie at address",
+   "unit": "°",
+   "goal_avg": 1,
+   "goal_every": 1.5,
+   "all": {
+    "n": 399,
+    "mean_abs": 0.352,
+    "p95": 0.82,
+    "max": 1.371,
+    "mean": -0.148,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.386,
+    "swing_sd": 0.183
+   },
+   "motion": {
+    "n": 400,
+    "mean_abs": 0.122,
+    "p95": 0.359,
+    "max": 1.109,
+    "mean": 0.007,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.053,
+    "swing_sd": 0.184
+   },
+   "sensor": {
+    "n": 400,
+    "mean_abs": 0.319,
+    "p95": 0.673,
+    "max": 0.899,
+    "mean": -0.154,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.379,
+    "swing_sd": 0.003
+   },
+   "mount": {
+    "n": 400,
+    "mean_abs": 0.008,
+    "p95": 0.014,
+    "max": 0.014,
+    "mean": 0.003,
+    "within_goal_pct": 100.0,
+    "club_sd": 0.009,
+    "swing_sd": 0.0
+   },
+   "cad": {
+    "n": 399,
+    "mean_abs": 0.696,
+    "p95": 1.993,
+    "max": 2.431,
+    "mean": -0.035,
+    "within_goal_pct": 91.2,
+    "club_sd": 0.884,
+    "swing_sd": 0.185
+   }
+  }
+ }
+}

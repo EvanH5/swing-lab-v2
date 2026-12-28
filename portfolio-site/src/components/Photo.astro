@@ -1,0 +1,16 @@
+---
+// A picture with a caption. Selecting it opens the full-size view.
+import { getImage, Image } from 'astro:assets';
+import { image } from '../content/images';
+interface Props { src: string; alt: string; caption?: string; sizes?: string; fit?: 'cover' | 'contain'; ratio?: string }
+const { src, alt, caption, sizes = '(min-width: 900px) 420px, 92vw', fit = 'cover', ratio } = Astro.props;
+const img = image(src);
+const full = await getImage({ src: img, format: 'webp', width: Math.min(img.width, 2000) });
+const widths = [360, 560, 840, 1200].filter((w) => w < img.width);
+---
+<figure class:list={['photo', fit]}>
+  <a class="zoom" href={full.src} data-zoom data-caption={caption ?? alt} style={ratio && `aspect-ratio:${ratio}`}>
+    <Image src={img} alt={alt} widths={[...widths, Math.min(img.width, 1500)]} sizes={sizes} />
+  </a>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

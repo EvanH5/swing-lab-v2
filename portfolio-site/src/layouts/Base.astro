@@ -1,0 +1,33 @@
+---
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/site.css';
+import { getImage } from 'astro:assets';
+import { site } from '../content/site';
+import { image } from '../content/images';
+interface Props { title: string; description: string; index?: boolean }
+const { title, description, index = true } = Astro.props;
+const card = await getImage({ src: image('photos/hero-head-open.jpg'), width: 1200, height: 630, fit: 'cover', format: 'jpg' });
+const base = site.url?.replace(/\/$/, '');
+const person = { '@context': 'https://schema.org', '@type': 'Person', name: site.name, description, url: base, sameAs: [site.linkedin].filter(Boolean) };
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {!index && <meta name="robots" content="noindex" />}
+    <meta name="theme-color" content="#111923" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {base && <link rel="canonical" href={`${base}/`} />}
+    {base && <meta property="og:url" content={`${base}/`} />}
+    {base && <meta property="og:image" content={`${base}/${card.src.replace(/^\.?\//, '')}`} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(person)} />
+  </head>
+  <body><slot /></body>
+</html>

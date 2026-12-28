@@ -1,0 +1,19 @@
+{
+  "name": "evan-hall-portfolio",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm run pages && astro dev",
+    "build": "npm run pages && astro build && npm run check",
+    "preview": "astro preview",
+    "pages": "node scripts/pdf-pages.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "astro": "^7.5.3",
+    "pdf-to-img": "^7.0.2",
+    "sharp": "^0.35.6"
+  }
+}

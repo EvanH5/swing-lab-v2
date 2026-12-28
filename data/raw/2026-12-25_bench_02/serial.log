@@ -1,0 +1,4 @@
+2026-12-25T14:49:39.801 >> a
+2026-12-25T14:49:39.918 # Hold still...
+2026-12-25T14:49:39.921 # sensor restarted: it reset (CTRL1 0x0, WHO_AM_I 0x73) after 19862 ms without data; restarts this arming: 1
+2026-12-25T14:49:41.896 # ARMED - swing when ready.

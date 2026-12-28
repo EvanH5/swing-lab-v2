@@ -1,0 +1,63 @@
+---
+import { clipped, tapTrace, tempo } from '../content/swing-lab';
+interface Props { kind: 'clip' | 'tempo' | 'tap' }
+const { kind } = Astro.props;
+const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
+const all = tempo.flatMap((s) => s.values.map((v, i) => ({ set: s.name, n: i + 1, v })));
+const px = (t: number) => ((t + 10) / 30) * 1000;
+const py = (g: number) => 400 - (g / 110) * 400;
+const shown = tapTrace.filter(([t]) => t >= -10 && t <= 20);
+const line = (k: 1 | 2) => shown.map((p, i) => `${i ? 'L' : 'M'}${px(p[0]).toFixed(1)} ${py(p[k]).toFixed(1)}`).join('');
+---
+{kind === 'clip' && (
+  <figure class="chart">
+    <h5>Every V1 swing clipped the accelerometer</h5>
+    <p class="sub">Samples stuck at the ±16 g limit in each of 21 swings, at 1,000 samples per second</p>
+    <div class="plot cols" style="--h:180px" role="img" aria-label="Column chart. All 21 swings have between 147 and 225 clipped samples.">
+      {[0, 100, 200].map((v) => <i class="grid" style={`bottom:${(v / 240) * 100}%`}><b>{v}</b></i>)}
+      {clipped.map((v, i) => <span class="col" tabindex="0" data-tip={`Swing ${i + 1}: ${v} samples`}><u style={`height:${(v / 240) * 100}%`}></u></span>)}
+    </div>
+    <p class="axis"><span>Swing 1</span><span>Swing 21</span></p>
+    <details><summary>Show the values</summary><p>{clipped.map((v, i) => `${i + 1}: ${v}`).join(' · ')}</p></details>
+  </figure>
+)}
+{kind === 'tempo' && (
+  <figure class="chart">
+    <h5>V1 tempo error against 240 fps video</h5>
+    <p class="sub">Tempo-ratio error for each of 19 filmed swings. 17 of 19 fall within ±8%, and the mean absolute error is 4.45%.</p>
+    <div class="plot tempo" style="--h:230px" role="img" aria-label="Column chart of 19 errors from minus 7.9 to plus 8.5 percent. Two swings, at plus 8.4 and plus 8.5, are outside the 8 percent goal.">
+      {[8, 4, 0, -4, -8].map((v) => <i class="grid" style={`bottom:${((v + 10) / 20) * 100}%`}><b>{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v)}%</b></i>)}
+      <i class="band" style="bottom:30%;height:40%"></i>
+      {tempo.map((s) => (
+        <span class="set" style={`flex:${s.values.length}`}>
+          {s.values.map((v, i) => (
+            <span class="col" tabindex="0" data-tip={`${s.name} swing ${i + 1}: ${signed(v)}`}>
+              <u class:list={[v < 0 && 'neg', Math.abs(v) > 8 && 'out']} style={v < 0 ? `top:50%;height:${(-v / 20) * 100}%` : `bottom:50%;height:${(v / 20) * 100}%`}></u>
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
+    <p class="axis sets">{tempo.map((s) => <span style={`flex:${s.values.length}`}>{s.name}<br />n = {s.values.length}</span>)}</p>
+    <p class="key"><span><i class="k band"></i>±4% goal for the average</span><span><i class="k out"></i>Outside the ±8% goal for one swing</span></p>
+    <details><summary>Show the values</summary><p>{all.map((d) => `${d.set} ${d.n}: ${signed(d.v)}`).join(' · ')}</p></details>
+  </figure>
+)}
+{kind === 'tap' && (
+  <figure class="chart">
+    <h5>What V2 records that V1 could not</h5>
+    <p class="sub">Both V2 accelerometers during the hardest tap, hand swing 10. Total acceleration in g.</p>
+    <p class="key"><span><i class="k out"></i>High range, ±320 g</span><span><i class="k blue"></i>Low range, ±16 g per axis</span></p>
+    <div class="plot tap" style="--h:260px" role="img" aria-label="Line chart. The low-range accelerometer flattens near 28 g while the high-range one peaks at 103 g.">
+      {[0, 25, 50, 75, 100].map((v) => <i class="grid" style={`bottom:${(v / 110) * 100}%`}><b>{v}</b></i>)}
+      <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+        <path class="hi" d={line(1)} /><path class="lo" d={line(2)} />
+      </svg>
+      <em style={`left:${px(1.2) / 10}%;bottom:88%`}>103 g peak</em>
+      <em class="low" style={`right:${100 - px(-2.2) / 10}%;bottom:27%`}>Flattens near{' 28\u00a0g'}</em>
+      {shown.map(([t, h, l]) => <span class="hit" style={`left:${px(t) / 10}%`} data-tip={`${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t).toFixed(1)} ms. High range ${Math.round(h)} g, low range ${Math.round(l)} g`}></span>)}
+    </div>
+    <p class="axis"><span>−10 ms</span><span>+20 ms</span></p>
+    <figcaption>Redrawn from the original plot, so values are within about 1 g.</figcaption>
+  </figure>
+)}

@@ -1,0 +1,34 @@
+{
+ "kind": "clubhead",
+ "name": "v2.2 7-iron head BI (as B, hosel screwed on with M2 inserts; separate hosel shown in place)",
+ "parts": [
+  "head_7iron_v2.2_BI.stl",
+  "hosel_7iron_v2.2_BI.stl",
+  "cover_7iron_v2.2.stl"
+ ],
+ "units": "mm",
+ "hand": "right",
+ "note": "Frame: x heel->toe along the leading edge, y toward the target, z up, club at address (same as build_head.py v2.0). face_centre = u 50, v 24 mm on the face.",
+ "shaft_axis_point": [
+  12.0,
+  -6.875,
+  0.0
+ ],
+ "shaft_axis_dir": [
+  -0.45399,
+  0.0,
+  0.891007
+ ],
+ "face_normal": [
+  0.0,
+  0.857167,
+  0.515038
+ ],
+ "face_centre": [
+  50.0,
+  -12.361,
+  20.572
+ ],
+ "loft_deg": 31.0,
+ "lie_deg": 63.0
+}

@@ -1,0 +1,83 @@
+2026-12-03T22:33:09.565 # WHO_AM_I=0x73
+2026-12-03T22:33:09.565 # sensor: ok
+2026-12-03T22:33:09.565 # flash: JEDEC 0x856015, 2048 KB, store ok
+2026-12-03T22:33:09.565 # store: 16 swing(s), 1 unsent, newest id 18, dropped 0, lost to a power cut or flash error 0, boot 36
+2026-12-03T22:33:09.565 # accel cal (stored): corrected = (raw - offset) / scale
+2026-12-03T22:33:09.565 # xl_offset_g: 0.0020, -0.0046, 0.0038
+2026-12-03T22:33:09.565 # xl_scale: 0.9988, 0.9990, 0.9984
+2026-12-03T22:33:09.565 # hg_offset_g: 0.199, -0.100, -0.079  (high-g minus low-g)
+2026-12-03T22:33:09.566 # fit: 8 positions, |g| error rms 0.30 mg, max 0.68 mg; 21.1 C; saved at boot 13
+2026-12-03T22:33:09.566 # battery: 3729 mV, 20 % (estimate), USB power (no sleep)
+2026-12-03T22:33:09.672 # selftest: peak 1495 dps, tempo 3.10
+2026-12-03T22:33:09.672 # sensor clock: freq_fine 5, 21.5612 us per timestamp count
+2026-12-03T22:33:09.672 # Swing mode: press the button (or type a), hold still while the LED blinks green, then swing.
+2026-12-03T22:33:09.672 # armed waits 60 s for a swing (club setting arm_timeout_s, 10-600; the swing is kept from 1 s before its takeaway)
+2026-12-03T22:33:09.673 # sleeps after 10 min idle on battery, when the Mac/phone program closes, or 2 min after its connection is lost
+2026-12-03T22:33:09.673 # (never on USB power); z = sleep now; the button wakes it
+2026-12-03T22:33:12.012 >> b
+2026-12-03T22:33:12.120 # battery: 3729 mV, 20 % (estimate), USB power (no sleep)
+2026-12-03T22:33:12.983 >> f
+2026-12-03T22:33:14.036 >> l
+2026-12-03T22:33:14.040 # store: 16 swing(s), dropped 0, lost 0
+2026-12-03T22:33:14.040 #   id 3, 120599 bytes, sector 59, acked
+2026-12-03T22:33:14.040 #   id 4, 120601 bytes, sector 89, acked
+2026-12-03T22:33:14.040 #   id 5, 120601 bytes, sector 119, acked
+2026-12-03T22:33:14.040 #   id 6, 120601 bytes, sector 149, acked
+2026-12-03T22:33:14.040 #   id 7, 120601 bytes, sector 179, acked
+2026-12-03T22:33:14.040 #   id 8, 123583 bytes, sector 209, acked
+2026-12-03T22:33:14.040 #   id 9, 98602 bytes, sector 240, acked
+2026-12-03T22:33:14.040 #   id 10, 95753 bytes, sector 265, acked
+2026-12-03T22:33:14.040 #   id 11, 115072 bytes, sector 289, acked
+2026-12-03T22:33:14.040 #   id 12, 101456 bytes, sector 318, acked
+2026-12-03T22:33:14.141 #   id 13, 100494 bytes, sector 343, acked
+2026-12-03T22:33:14.142 #   id 14, 93972 bytes, sector 368, acked
+2026-12-03T22:33:14.142 #   id 15, 93443 bytes, sector 391, acked
+2026-12-03T22:33:14.142 #   id 16, 92797 bytes, sector 414, acked
+2026-12-03T22:33:14.142 #   id 17, 92079 bytes, sector 437, acked
+2026-12-03T22:33:14.142 #   id 18, 71996 bytes, sector 460, unsent
+2026-12-03T22:33:15.002 >> i
+2026-12-03T22:33:15.104 # WHO_AM_I=0x73
+2026-12-03T22:33:15.104 # sensor: ok
+2026-12-03T22:33:16.052 >> x
+2026-12-03T22:33:16.153 # sensor self-test: keep the board still...
+2026-12-03T22:33:17.107 # low-g accel: PASS  x 361  y 262  z 231 mg  (pass 50-1700)
+2026-12-03T22:33:17.107 # gyro       : PASS  x 394  y 387  z 376 dps  (pass 150-700)
+2026-12-03T22:33:17.107 # high-g accel: PASS  x 1045  y 1041  z 999 mg  (pass 150-2500)
+2026-12-03T22:33:17.107 # sensor self-test: PASS
+2026-12-03T22:33:17.107 # WHO_AM_I=0x73
+2026-12-03T22:33:17.107 # sensor: ok
+2026-12-03T22:33:20.085 >> n
+2026-12-03T22:33:20.189 STATIC_BEGIN
+2026-12-03T22:33:20.189 # fw: swing_lab_v2 0.6.0
+2026-12-03T22:33:20.190 # Keep the board completely still for 20 s (any key stops).
+2026-12-03T22:33:20.190 window,gx_dps,gy_dps,gz_dps,ax_g,ay_g,az_g,hx_g,hy_g,hz_g,temp_c,samples
+2026-12-03T22:33:22.646 1,0.194,0.073,-0.047,0.0098,-0.0085,1.0015,0.177,-0.099,0.917,19.37,3869
+2026-12-03T22:33:24.675 2,0.199,0.074,-0.050,0.0097,-0.0085,1.0018,0.176,-0.099,0.917,19.41,3869
+2026-12-03T22:33:26.707 3,0.202,0.077,-0.051,0.0098,-0.0084,1.0019,0.176,-0.100,0.917,19.40,3868
+2026-12-03T22:33:28.618 4,0.193,0.073,-0.047,0.0097,-0.0085,1.0019,0.177,-0.100,0.918,19.42,3868
+2026-12-03T22:33:30.639 5,0.198,0.078,-0.050,0.0098,-0.0085,1.0019,0.177,-0.100,0.918,19.40,3868
+2026-12-03T22:33:32.654 6,0.195,0.072,-0.049,0.0097,-0.0085,1.0018,0.177,-0.100,0.918,19.40,3869
+2026-12-03T22:33:34.672 7,0.202,0.070,-0.047,0.0098,-0.0085,1.0019,0.177,-0.099,0.918,19.38,3868
+2026-12-03T22:33:36.701 8,0.195,0.077,-0.048,0.0098,-0.0085,1.0019,0.177,-0.099,0.917,19.41,3868
+2026-12-03T22:33:38.617 9,0.194,0.073,-0.050,0.0098,-0.0085,1.0020,0.176,-0.100,0.918,19.45,3868
+2026-12-03T22:33:40.618 10,0.198,0.073,-0.050,0.0098,-0.0085,1.0019,0.176,-0.100,0.917,19.44,3869
+2026-12-03T22:33:40.622 # samples: 38684
+2026-12-03T22:33:40.622 # gyro_mean_dps: 0.197, 0.074, -0.049
+2026-12-03T22:33:40.622 # gyro_noise_std_dps: 0.099, 0.098, 0.095
+2026-12-03T22:33:40.622 # accel_mean_g: 0.0098, -0.0085, 1.0019
+2026-12-03T22:33:40.622 # accel_noise_std_mg: 1.41, 1.32, 1.70
+2026-12-03T22:33:40.622 # hg_mean_g: 0.177, -0.100, 0.917
+2026-12-03T22:33:40.622 # hg_noise_std_mg: 31.9, 31.4, 29.2
+2026-12-03T22:33:40.622 # gyro_drift_dps: 0.004, -0.000, -0.003  (last 2 s window - first)
+2026-12-03T22:33:40.622 # temp_start_c: 19.37
+2026-12-03T22:33:40.622 # temp_end_c: 19.44
+2026-12-03T22:33:40.623 # rate_hz: 1934.2
+2026-12-03T22:33:40.623 # rate_sensor_clock_hz: 1932.5  (timestamps corrected with freq_fine)
+2026-12-03T22:33:40.623 # freq_fine: 5  (timestamp count 21.561 us)
+2026-12-03T22:33:40.727 # fifo_overruns: 0
+2026-12-03T22:33:40.728 # timestamp_gaps: 0
+2026-12-03T22:33:40.728 # max_step_us: 518
+2026-12-03T22:33:40.728 # incomplete_rows: 0
+2026-12-03T22:33:40.728 # missing_timestamps: 0
+2026-12-03T22:33:40.728 # bus_errors: 0
+2026-12-03T22:33:40.728 STATIC_END

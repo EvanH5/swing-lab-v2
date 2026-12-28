@@ -26,7 +26,7 @@ export const skills = [
     { name: 'Data collection', proof: 'Every swing made and recorded myself' },
     { name: 'Calibration', proof: 'Accelerometer and gyroscope' },
     { name: 'Experimental testing', proof: 'Goals set before the tests' },
-    { name: 'Technical documentation', proof: 'Engineering notebook and portfolio', help: true },
+    { name: 'Technical documentation', proof: 'The engineering portfolio on this page', help: true },
   ] },
 ];
 

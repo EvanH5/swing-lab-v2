@@ -4,6 +4,7 @@ import { pdf as openPdf } from 'pdf-to-img';
 import { getImage, Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import Photo from '../components/Photo.astro';
+import Labeled from '../components/Labeled.astro';
 import Link from '../components/Link.astro';
 import Charts from '../components/Charts.astro';
 import V2Charts from '../components/V2Charts.astro';
@@ -25,9 +26,16 @@ const nav = [['portfolio', 'Portfolio PDF'], ['video', 'Video'], ['swing-lab', '
 const parts = [['overview', 'Project overview'], ['development', 'Prototype development'], ['electronics', 'Electronics and embedded systems'], ['mechanical', 'Mechanical engineering'], ['software', 'Website and phone app'], ['results', 'V2 test results'], ['testing', 'Earlier tests'], ['decisions', 'Challenges and decisions'], ['status', 'Current development'], ['future', 'Future plans']];
 const score = ['Measurement', 'Goal', 'Result', 'Outcome', 'Checked with'];
 const rounds = ['Round', 'Ratio', 'Backswing', 'Downswing', 'Outcome'];
-const labels = [ // hero photo: x and y of the part, then where its label sits, all in percent
+// Labels on a photo: x and y of the part, then where its label sits, all in percent.
+const coverOn = [
+  { text: 'Steel shaft', x: 15.5, y: 20, lx: 27, ly: 10, side: 'r' },
+  { text: 'Printed hosel', x: 20, y: 43, lx: 30, ly: 27, side: 'r' },
+  { text: '3D-printed head', x: 72, y: 24, lx: 72, ly: 9, side: 'c' },
+  { text: 'Cover, bolted\u00a0on', x: 64, y: 68, lx: 64, ly: 94, side: 'c' },
+];
+const coverOff = [
   { text: 'Arm button wires', x: 12, y: 20, lx: 24, ly: 12, side: 'r' },
-  { text: '3D-printed head, cover\u00a0off', x: 69, y: 36, lx: 69, ly: 15, side: 'c' },
+  { text: 'Head, cover\u00a0off', x: 69, y: 36, lx: 69, ly: 15, side: 'c' },
   { text: 'LiPo battery, over the motion sensor', x: 50, y: 76, lx: 41, ly: 95, side: 'c' },
   { text: 'XIAO controller and LED\u00a0resistors', x: 71, y: 76, lx: 80, ly: 95, side: 'c' },
 ];
@@ -56,13 +64,8 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
           </p>
         </div>
         <figure>
-          <div class="shot">
-            <Image src={image('photos/hero-head-open.jpg')} alt="Swing Lab prototype V2 during assembly: an open 3D-printed club head holding a battery, controller and motion sensor." widths={[480, 800, 1200, 1686]} sizes="(min-width: 1000px) 58vw, 100vw" loading="eager" fetchpriority="high" />
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{labels.map((l) => <line x1={l.x} y1={l.y} x2={l.side === 'r' ? l.lx - 1 : l.x} y2={l.ly > l.y ? l.ly - 3 : l.side === 'r' ? l.ly : l.ly + 3} />)}</svg>
-            {labels.map((l) => <i style={`left:${l.x}%;top:${l.y}%`}></i>)}
-            {labels.map((l) => <span class={l.side} style={`left:${l.lx}%;top:${l.ly}%`}>{l.text}</span>)}
-          </div>
-          <figcaption>Swing Lab prototype V2 during assembly. <a href="#swing-lab">See the project</a></figcaption>
+          <Labeled src="photos/v2-head-cover.jpg" labels={coverOn} eager alt="The finished Swing Lab V2 club head: a black 3D-printed head with a bright green cover held on by four bolts." sizes="(min-width: 1000px) 58vw, 100vw" />
+          <figcaption>Swing Lab prototype V2, finished. <a href="#swing-lab">See the project</a></figcaption>
         </figure>
       </div>
     </section>
@@ -145,6 +148,10 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
 
           <section id="electronics">
             <h3>Electronics and embedded systems</h3>
+            <figure class="inside">
+              <Labeled src="photos/hero-head-open.jpg" labels={coverOff} alt="The open V2 club head during assembly, holding a battery, controller and motion sensor." sizes="(min-width: 1080px) 960px, 92vw" />
+              <figcaption>Inside the head, before the cover went on.</figcaption>
+            </figure>
             <div class="wideimg"><Photo src="figures/architecture.png" fit="contain" sizes="(min-width: 1000px) 900px, 92vw" alt="Block diagram of V2. The motion sensor sends data over SPI to the XIAO, which buffers, analyzes and stores swings, then sends them over USB or Bluetooth to a Mac or the phone app." caption="V2 architecture. Every block runs on the finished club." /></div>
             <div class="defs">{lab.electronics.map((e) => <div><h4>{e.title}</h4><p>{e.text}</p></div>)}</div>
           </section>

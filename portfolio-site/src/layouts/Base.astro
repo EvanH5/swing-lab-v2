@@ -6,7 +6,7 @@ import { site } from '../content/site';
 import { image } from '../content/images';
 interface Props { title: string; description: string; index?: boolean }
 const { title, description, index = true } = Astro.props;
-const card = await getImage({ src: image('photos/hero-head-open.jpg'), width: 1200, height: 630, fit: 'cover', format: 'jpg' });
+const card = await getImage({ src: image('photos/v2-head-cover.jpg'), width: 1200, height: 630, fit: 'cover', format: 'jpg' });
 const base = site.url?.replace(/\/$/, '');
 const person = { '@context': 'https://schema.org', '@type': 'Person', name: site.name, description, url: base };
 ---

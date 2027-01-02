@@ -72,9 +72,9 @@ export const steps = [
   {
     version: 'V2',
     title: 'Mechanical integration into a club',
-    image: 'photos/v2-head-cover.jpg',
-    alt: 'The finished club head: a bright green printed cover held by four bolts on a black printed head.',
-    caption: 'The finished head, with its cover bolted on.',
+    image: 'photos/v2-head.jpg',
+    alt: 'The open black club head on its shaft, with a silver battery, the controller and three resistors in the pocket.',
+    caption: 'The electronics in the head, before its cover was bolted on.',
     text: 'The parts sit in pockets inside a 3D-printed head, and the arm button goes in a printed insert at the end of the grip. Four bolts hold the cover. I calibrated the finished club, then recorded 100 swings with it in one day of tests, with no data gaps and no sensor resets.',
   },
 ];

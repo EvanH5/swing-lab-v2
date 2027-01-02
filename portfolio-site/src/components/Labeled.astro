@@ -1,0 +1,15 @@
+---
+// A photo with labels and lines drawn on it.
+import { Image } from 'astro:assets';
+import { image } from '../content/images';
+interface Props { src: string; alt: string; sizes: string; eager?: boolean; labels: { text: string; x: number; y: number; lx: number; ly: number; side: string }[] }
+const { src, alt, sizes, eager, labels } = Astro.props;
+const img = image(src);
+const widths = [480, 800, 1200, 1700].filter((w) => w < img.width);
+---
+<div class="shot">
+  <Image src={img} alt={alt} widths={[...widths, Math.min(img.width, 1700)]} sizes={sizes} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} />
+  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{labels.map((l) => <line x1={l.x} y1={l.y} x2={l.side === 'r' ? l.lx - 1 : l.x} y2={l.ly > l.y ? l.ly - 3 : l.side === 'r' ? l.ly : l.ly + 3} />)}</svg>
+  {labels.map((l) => <i style={`left:${l.x}%;top:${l.y}%`}></i>)}
+  {labels.map((l) => <span class={l.side} style={`left:${l.lx}%;top:${l.ly}%`}>{l.text}</span>)}
+</div>

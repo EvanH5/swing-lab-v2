@@ -29,6 +29,7 @@ Model (kinematic, right-handed golfer, single swing plane):
 Realistic swings (all off by default, so older results stay the same; analysis/v2_monte_carlo.py draws them):
   --plane-top-deg / --plane-impact-deg  the club leaves the address plane: steeper (+) at the top, and by this much
                     again at impact. The change of plane on the way down is what gives a swing path that isn't 0.
+  --pull-mm              the hands pull away from the target around the top: the head turns round before the club stops turning
   --sway-mm / --lift-mm  the swing centre moves away from the target and back past it / up through impact
   --lag-deg / --lead-deg / --droop-deg  the shaft bends: head behind the hands early in the downswing, ahead at
                     impact, and toe-down at impact (turning the head about the hands: a simple stand-in for bending)
@@ -154,7 +155,7 @@ class Swing:
             s.offset_w = H([(c - f) / 1000 for c, f in zip(chip, p["face_centre"])])
             s.fc_w = H([(f - o) / 1000 for f, o in zip(p["face_centre"], p["shaft_axis_point"])])
         s.v_loss = a.ball_speed_loss if a.ball else 0.0
-        s.real = any((a.plane_top_deg, a.plane_impact_deg, a.sway_mm, a.lift_mm, a.lag_deg, a.lead_deg, a.droop_deg, a.tremor_deg))
+        s.real = any((a.plane_top_deg, a.plane_impact_deg, a.sway_mm, a.lift_mm, a.pull_mm, a.lag_deg, a.lead_deg, a.droop_deg, a.tremor_deg))
         rr = random.Random(a.seed + 5000)               # its own generator: the noise below stays the same
         s.tremor = [[(rr.uniform(0.4, 3.0), rr.uniform(0, 2 * math.pi), math.radians(a.tremor_deg) * rr.gauss(0, 1) / 2)
                      for _ in range(4)] for _ in range(3)]
@@ -175,7 +176,8 @@ class Swing:
         bend = rad(a.lag_deg) * load - rad(a.lead_deg) * late       # + about the plane normal = away from the target
         droop = rad(a.droop_deg) * late
         w = [sum(A * math.sin(2 * math.pi * f * t + ph) for f, ph, A in c) for c in s.tremor]
-        shift = [(-up + 1.6 * k) * a.sway_mm / 1000, 0.0, k * a.lift_mm / 1000]
+        pull = ramp(s.t_top - 0.1, s.t_top + 0.1) - ramp(s.t_top + 0.1, s.t_imp - 0.05)
+        shift = [((-up + 1.6 * k) * a.sway_mm - pull * a.pull_mm) / 1000, 0.0, k * a.lift_mm / 1000]
         return plane, bend, droop, w, shift
 
     # angles (arm alpha, hinge beta, roll gamma) at time t
@@ -337,6 +339,12 @@ def truth(s):
         turn = lambda t: sum(s.angles(t)[:2]) + s.extra(t)[1] + s.extra(t)[3][0]
         t_top = max((t for t in ts if s.t_top - 0.15 <= t <= s.t_imp - 0.05 and turn(t + 1e-4) >= turn(t - 1e-4)), default=s.t_top)
     td = s.t_imp - t_top
+    # the same two moments as a camera facing the player sees them: the sensor 5 mm from its address spot (depth left out),
+    # and its furthest point toward the target near the top
+    p0 = s.sensor_pos(s.t_addr)[0]
+    seen = [(t, sub(s.sensor_pos(t)[0], p0)) for t in ts if s.t_addr <= t <= t_top + 0.1]
+    head_start = max((t for t, p in seen if t < t_top and math.hypot(p[0], p[2]) < 0.005), default=s.t_addr)
+    head_top = max(((p[0], t) for t, p in seen if t > t_top - 0.1))[1]
     tpk, vpk = max(sp, key=lambda x: x[1])
     q_imp, _ = s.pose(s.t_imp)
     shaft = qrot(q_imp, s.shaft0)
@@ -367,7 +375,8 @@ def truth(s):
         "events_ms": {"address_start": 0, "first_motion": round(s.t_addr * 1000, 2),
                       "takeaway": round(t20 * 1000, 2) if t20 else None,
                       "top": round(t_top * 1000, 2), "impact": round(s.t_imp * 1000, 2),
-                      "finish": round(s.t_fin * 1000, 2)},
+                      "finish": round(s.t_fin * 1000, 2),
+                      "head_start": round(head_start * 1000, 2), "head_top": round(head_top * 1000, 2)},
         "backswing_ms": round(t_top * 1000 - (t20 or s.t_addr) * 1000, 2),
         "downswing_ms": round(td * 1000, 2),
         "tempo_ratio": round((t_top - (t20 or s.t_addr)) / td, 4),
@@ -383,7 +392,7 @@ def truth(s):
         "notes": "face angle + = closed (toward the left of the target for a right-hander); "
                  "events: first_motion = club starts moving, takeaway = noiseless rate (15 ms mean) above "
                  "20 dps (the sensor rule), top = arm + hinge at rest (with the realistic options: the head turning round), impact = club back at its address "
-                 "position; backswing_ms/ratio use takeaway",
+                 "position; backswing_ms/ratio use takeaway; head_start, head_top = as a camera facing the player sees them",
     }
 
 
@@ -566,6 +575,7 @@ def main():
     xy = lambda t: [float(x) for x in t.split(",")]
     for k, h in (("plane-top-deg", "the club above the address plane at the top"), ("plane-impact-deg", "... and at impact"),
                  ("sway-mm", "swing centre away from the target at the top"), ("lift-mm", "swing centre up at impact"),
+                 ("pull-mm", "hands away from the target around the top"),
                  ("lag-deg", "shaft bend, head behind"), ("lead-deg", "shaft bend at impact, head ahead"),
                  ("droop-deg", "shaft bend at impact, toe down"), ("tremor-deg", "size of the hands' wobble"),
                  ("ring-g", "head ringing after a strike"), ("ring-dps", "the same on the gyro"),

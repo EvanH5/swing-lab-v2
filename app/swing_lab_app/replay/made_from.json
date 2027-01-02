@@ -1,0 +1,38 @@
+{
+ "from": {
+  "app/swing_lab_app/assets/fonts/archivo.ttf": "ca0bada48dd1a48b7f1794f2a77e866d4ab2e940a0bf928e1385dfad1c911046",
+  "app/swing_lab_app/assets/fonts/figtree.ttf": "eadcea77c9e3e43f3fbc10938a698171cb40fca7e056082704b97157dc2ebb94",
+  "app/swing_lab_app/replay/head.json": "598a444b34cdea7293504985ec4dee57f0e2b6768656541481181aa5f6823e42",
+  "app/swing_lab_app/replay/head.mesh": "fd40db0fbf2a2e0607a82f8e9637a254cdd749e5e7cf8d37f8cf5589e798a1cb",
+  "app/swing_lab_app/replay/page.css": "09da2b869c05683f24d45ad53d2ead9381362d2d1b4bd8632c8bfad53dc06652",
+  "app/swing_lab_app/replay/page.html": "42c35424f4bb99ae7dd974c4396bec09f8bee8b45adec2fdab064fe8994fa276",
+  "app/swing_lab_app/replay/page.js": "2e19be7d0d4e445b52d07b0d73b641f9898f03683838a4b574f7394341a585fa",
+  "web/static/core/dom.js": "d3d9c8f0e190f1d253f9925fea43432ad0e3b2a814ac75fffc22608a1004ed23",
+  "web/static/core/fmt.js": "9988c6382a39f0f0f78c36e6151a0533dbd881486e8f6af7af8be3f4af445b2c",
+  "web/static/core/rangeof.js": "b259bfd57a2879bbd55e3f298530a6b73ccdcf397d17d9de9a52763784f8d5ba",
+  "web/static/core/ranges.js": "4724955e8e712c30682fa9742da14eab1f28a5de3feb4a4bc4d06fe98a7012f8",
+  "web/static/flight/ballflight.js": "d206fd4538f33f75c5bcefeb43a41b46f07b28007ec31ec4b148e372d3c0c4c2",
+  "web/static/flight/shot.js": "57de7072694fdc15db982ce4e84b7faebc2aa7b0e79d8168ca9b18085c6c3e08",
+  "web/static/replay/clubgeo.js": "fe61c9dd30c71af6238c2d5b8a6884cf42d824f66c18697f34660e95c8d60a45",
+  "web/static/replay/divot.js": "669d81608642db36866d835616ac30c3e54c96623ed1277d09db358145a15ae7",
+  "web/static/replay/drivingrange.js": "f243e4a42c43d2e53dcf13c7e22c9d06e82fd1f7fde2c04134b5d5424085105f",
+  "web/static/replay/range.js": "9be3a95b5ac4ddd1e40930ac275fc212227551ec35c6e9d0ae6e8696b58a7214",
+  "web/static/replay/replay3d.js": "c088cee1fef4835f63d0cef1108f3b86914ebb240a06e26d5479b43b1cd0c77d",
+  "web/static/scenery/day.jpg": "aacd1c65329fb0e849213cc3b4441a28eb294f66876dcb313bc8efc688ad9da7",
+  "web/static/scenery/day.rgbe": "e0c9502e28340718d1fccc547d522ff6ea074ee33f08d9eb4d961ec22263c0e2",
+  "web/static/scenery/night.jpg": "e2cb87023885aa8b7b25103babe0bca5b52825cb0d1e8f1ac6a719154158689c",
+  "web/static/scenery/night.rgbe": "88e1eb7840e4bd61387c5a1a476dd484ed27b2da5712865ebda6088b96620487",
+  "web/static/scenery/turf.jpg": "5d8a55a676e2ce8648f2429543f19dc03663a0ccabd147befd55ea79c0b8d6d0",
+  "web/static/ui/shotcard.js": "d479d86cec4aed05d2c7ab3e56f02f410629dbd71ed0d7a69d902b9f6365aa47",
+  "web/static/vendor/three/OrbitControls.js": "a747d56dd959510407777f1800792b2b52c0a435980fd6e40caf303d8a674b9e",
+  "web/static/vendor/three/three.core.js": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
+  "web/static/vendor/three/three.module.js": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341"
+ },
+ "made": {
+  "both.js": "f89755bd0eb1476ff99eb8c680c2723c284baf8f4b81ebcae6470bae56f8f665",
+  "dark.js": "cd1cb74e529767048d945a83c0afdcce0c183381a5eb37fe7a38423c4186f357",
+  "index.html": "30dfb652ccbca9568bad45d1f8e9cd502beae453025e27ba29b61ea044afaeb3",
+  "light.js": "60f7a8c3a09ebcf883887acae3b612422086fa8ea0c0211a6b925cafc63e12e1",
+  "replay.js": "57e8a4ed22162416f648222d7a6a235f89db845e58ee0ff9d30be13e69651e20"
+ }
+}

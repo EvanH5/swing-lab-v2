@@ -3,12 +3,12 @@
 // Detail levels add the Address · Impact · Tempo cards (Standard) and the speed detail, path and
 // attack and this club's recent swings (Full). Every engineering detail is in Lab (#/lab/s/…).
 import { api } from "../core/api.js";
-import { getProfile, getV2Raw } from "../core/data.js";
+import { curvePoints, getProfile, getV2Raw } from "../core/data.js";
 import { h } from "../core/dom.js";
 import { clock, clubName, f0, f1, f2, isNum, rollWord, sg1 } from "../core/fmt.js";
 import { route } from "../core/router.js";
 import { getSettings } from "../core/settings.js";
-import { S, dayMates, dayOfSession, info, swingHref } from "../core/state.js";
+import { S, dayMates, dayOfSession, info, refreshSessions, swingHref } from "../core/state.js";
 import { verdict } from "../tips.js";
 import { fold } from "../ui/card.js";
 import { atLeast, detailSwitch, getDetail } from "../ui/detail.js";
@@ -20,6 +20,7 @@ import { customiseRows } from "../ui/rowsheet.js";
 import { V2_CHECKED, isV2 } from "../ui/v2.js";
 import { faceView, toeView } from "../ui/views.js";
 import { contactCard } from "../ui/contactcard.js";
+import { hasPath, pathCard } from "../ui/pathcard.js";
 import { shotCard } from "../ui/shotcard.js";
 import { labSwingHref } from "../lab/swing.js";
 
@@ -39,7 +40,7 @@ function standardCards(sw, ctx) {
   if (isV2(sw)) {
     cards.push(h("div", { class: "card mini" }, h("h3", null, "Address"),
       h("div", { class: "blks" }, mblock("loft", sw, ctx, "Loft"), mblock("lie", sw, ctx, "Lie"),
-        block("Face", isNum(sw.v2_address_face_deg) ? sg1(sw.v2_address_face_deg) : "–", "°", isNum(sw.v2_address_face_deg) && !V2_CHECKED.v2_address_face_deg ? "est" : null))));
+        block("Face to shaft", isNum(sw.v2_address_face_deg) ? sg1(sw.v2_address_face_deg) : "–", "°", isNum(sw.v2_address_face_deg) && !V2_CHECKED.v2_address_face_deg ? "est" : null))));
     cards.push(h("div", { class: "card mini" }, h("h3", null, "Impact"),
       h("div", { class: "blks" }, mblock("dyn_loft", sw, ctx, "Dyn. loft"), mblock("shaft_lean", sw, ctx, "Shaft lean"), mblock("dyn_lie", sw, ctx, "Dyn. lie"))));
   } else if (sw.address) {
@@ -67,7 +68,7 @@ function fullCards(sw, ctx, list) {
         block("Spread", sp.length > 1 ? f1(Math.max(...sp) - Math.min(...sp)) : "–", "mph"),
         block("Peak speed", isNum(sw.v2_speed_c_peak_mps) ? f1(sw.v2_speed_c_peak_mps * MPH) : "–", isNum(pk) ? `mph at ${pk > 0 ? "+" : ""}${f0(pk)} ms` : "mph", est("v2_speed_c_peak_mps")),
         block("Face closing", f0(sw.v2_face_rate_dps), "°/s", est("v2_face_rate_dps")))));
-    out.push(h("div", { class: "card mini" }, h("h3", null, "Path and attack"),
+    if (!hasPath(sw)) out.push(h("div", { class: "card mini" }, h("h3", null, "Path and attack"),
       h("div", { class: "blks" }, mblock("path", sw, ctx), mblock("attack", sw, ctx)),
       h("p", { class: "muted small", style: "margin:10px 0 0" }, "Experimental: sign and scale aren't checked until a launch monitor session.")));
   }
@@ -116,7 +117,8 @@ async function pageSwing(main, name, n, query) {
     const raw = await getV2Raw(name, n);
     if (raw.available) {
       csw = Object.assign({}, sw, { tempo_start_ms: raw.events.takeaway, tempo_top_ms: raw.events.top, tempo_peak_ms: raw.events.impact });
-      pts = raw.points.map((r) => [r[0], r[4]]);
+      pts = curvePoints(raw);
+      if (raw.after_ms != null) pts.until = raw.after_ms;             // the replay shows how the swing probably went on after the hit
     }
   }
   if (!pts) pts = await getProfile(name, n);
@@ -147,12 +149,15 @@ async function pageSwing(main, name, n, query) {
     h("div", { class: "band-head" }, h("h2", { class: "band-title" }, "The numbers"), h("div", { class: "row" },
       v2 ? h("button", { class: "link small", onclick: () => customiseRows(settings) }, "Customise rows") : null, detailSwitch("swing", () => route({ stay: true })))),
     gaugeRow(rowsFor(sw, settings), sw, ctx, { context: atLeast(level, "standard"), onpick: media.show }),
-    v2 && !sw.test ? h("p", { class: "muted small", style: "margin:14px 0 0" }, "± is how close 95 of 100 simulated swings came. The real club still has to be checked.") : null,
+    v2 && !sw.test ? h("p", { class: "muted small", style: "margin:14px 0 0" }, "± is how close 95 of 100 swings should come: speed, tempo and face from the club's first tests, the rest from simulated swings. A launch monitor still has to check the face.") : null,
     h("p", { class: "tipbox" }, tip.tip)));
   const shot = shotCard(sw, { onshot: (x) => media.setShot && media.setShot(x), onwatch: has3d ? () => media.show("shot") : null });
-  const contact = contactCard(sw, { onspot: (p) => { if (media.setSpot) media.setSpot(p); shot.setSpot(p); } });
+  const contact = contactCard(sw, { onspot: (p) => { if (media.setSpot) media.setSpot(p); shot.setSpot(p); },
+    day: list, ontee: async () => { await refreshSessions(); route({ stay: true }); } });
   if (contact) body.append(contact);
-  if (shot && !shot.folded) body.append(shot.el);
+  const path = pathCard(sw);
+  if (path) body.append(path);
+  if (shot) body.append(shot.el);
   if (atLeast(level, "standard")) body.append(standardCards(sw, ctx));
   if (atLeast(level, "full")) { const f = fullCards(sw, ctx, list); if (f) body.append(f); }
 
@@ -169,7 +174,6 @@ async function pageSwing(main, name, n, query) {
       h("div", { class: "row", style: "margin-top:16px" }, h("a", { class: "btn", href: labSwingHref(name, n) }, "Open in Lab →"),
         h("span", { class: "muted small" }, "raw sensor, health, video vs sensor, files")));
   }));
-  if (shot && shot.folded) body.append(shot.el);
 }
 
 export { pageSwing };

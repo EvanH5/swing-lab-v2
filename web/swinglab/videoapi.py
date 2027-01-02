@@ -37,7 +37,7 @@ def api_videos(q):
                "sketch": {k: row.get(k) for k in ("tempo_start_ms", "tempo_top_ms", "tempo_peak_ms",
                                                   "backswing_ms", "downswing_ms", "tempo_ratio")},
                "board": row["board"],
-               # v2: the 1 ms events too (top = rotation reversal), scored as a second row
+               # v2: the 1 ms events too (top = the head turns back, up to 0.9.6 the rotation), scored as a second row
                "sketch_1ms": ({"backswing_ms": row.get("v2_backswing_1ms"), "downswing_ms": row.get("v2_downswing_1ms"),
                                "tempo_ratio": row.get("v2_ratio_1ms")} if row["board"] == "v2" else None)}
         if None not in (tk_ms, tp_ms, im_ms):

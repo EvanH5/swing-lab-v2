@@ -1,5 +1,6 @@
 // Swing Lab for the phone (iPhone and Android): connect to the club over Bluetooth, arm it, receive
 // every swing (kept on the phone), and read it the way the Swing Lab website shows it. See app/README.md.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,8 +9,11 @@ import 'package:path_provider/path_provider.dart';
 import 'ble/ble_transport.dart';
 import 'ble/sim_club.dart';
 import 'data/club_link.dart';
+import 'camera/slowmo_camera.dart';
+import 'data/clips.dart';
 import 'data/mac_sync.dart';
 import 'data/clubs.dart';
+import 'data/lab_store.dart';
 import 'data/swing_store.dart';
 import 'logic/goals.dart';
 import 'protocol/record.dart';
@@ -39,7 +43,12 @@ Future<void> _demo(SwingStore store) async {
   final now = DateTime.now();
   for (var i = 0; i < files.length; i++) {
     final rec = SwingRecord.parse(await files[i].readAsBytes());
-    await store.add(rec, club: '7 Iron', time: now.subtract(Duration(minutes: (files.length - i) * 4)), timeSource: 'demo');
+    await store.add(
+      rec,
+      club: '7 Iron',
+      time: now.subtract(Duration(minutes: (files.length - i) * 4)),
+      timeSource: 'demo',
+    );
   }
 }
 
@@ -55,10 +64,31 @@ Future<void> main() async {
   final store = SwingStore(Directory('${docs.path}/swings'));
   await store.load();
   await _demo(store);
-  final link = ClubLink(store: store, clubs: await Clubs.load(), connector: simClub.isEmpty ? bleConnector : simConnector);
+  final clips = ClipStore(Directory('${docs.path}/clips'));
+  try {
+    await clips.load(purged: store.purged);
+  } catch (_) {} // the swings open without their videos
+  final lab = LabStore(Directory('${docs.path}/lab'), store);
+  await lab.load();
+  final link = ClubLink(
+    store: store,
+    clubs: await Clubs.load(),
+    connector: simClub.isEmpty ? bleConnector : simConnector,
+  );
   // swings from the simulated club never go to the Mac: they would become real sessions there
-  runApp(SwingLabApp(model: AppModel(link, await Prefs.load(),
-      pairing: await MacPairing.load(), api: simClub.isEmpty ? null : () => null)));
+  runApp(
+    SwingLabApp(
+      model: AppModel(
+        link,
+        await Prefs.load(),
+        pairing: await MacPairing.load(),
+        api: simClub.isEmpty ? null : () => null,
+        clips: clips,
+        camera: IPhoneCamera.here(),
+        lab: lab,
+      ),
+    ),
+  );
 }
 
 class SwingLabApp extends StatefulWidget {
@@ -92,7 +122,10 @@ class _SwingLabAppState extends State<SwingLabApp> with WidgetsBindingObserver {
     // the app shutting down puts the club to sleep (user, 2026-11-26). If the phone kills the app
     // without warning, the club sleeps by itself 2 min after the connection ends.
     if (s == AppLifecycleState.detached) m.link.stop();
-    if (s == AppLifecycleState.resumed) m.sendIfWanted();
+    if (s == AppLifecycleState.resumed) {
+      unawaited(m.lab.closeOld());
+      m.sendIfWanted();
+    }
   }
 
   @override
@@ -105,22 +138,22 @@ class _SwingLabAppState extends State<SwingLabApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: widget.model,
-        builder: (context, _) => MaterialApp(
-          title: 'Swing Lab',
-          debugShowCheckedModeBanner: false,
-          theme: swingTheme(Brightness.light),
-          darkTheme: swingTheme(Brightness.dark),
-          themeMode: switch (widget.model.prefs.appearance) {
-            'light' => ThemeMode.light,
-            'dark' => ThemeMode.dark,
-            _ => ThemeMode.system,
-          },
-          // the phone's text size, up to a size the rows still fit in
-          builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.6, child: child!),
-          home: _Home(model: widget.model),
-        ),
-      );
+    listenable: widget.model,
+    builder: (context, _) => MaterialApp(
+      title: 'Swing Lab',
+      debugShowCheckedModeBanner: false,
+      theme: swingTheme(Brightness.light),
+      darkTheme: swingTheme(Brightness.dark),
+      themeMode: switch (widget.model.prefs.appearance) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
+      // the phone's text size, up to a size the rows still fit in
+      builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.6, child: child!),
+      home: _Home(model: widget.model),
+    ),
+  );
 }
 
 /// The app's own screens. Swing Lab on the Mac is an extra: the laptop button opens it (when Settings has its

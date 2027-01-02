@@ -6,6 +6,7 @@ from .common import RAW, ROOT, VIDEO, num, read_csv
 from .clips import upload_target
 from .media import frame_times_cached
 from .recorder import RECORDER, phone_sync
+from . import labtests, tee
 import importer
 import movmeta
 import phonesync
@@ -36,6 +37,17 @@ def api_import_swings(q):
     return phonesync.scan_inbox(phone_sync(), importer.inbox_path(s))
 
 
+def _tees(names, res):
+    """The heights the phone app sent along with its files (its manifest), for the swings that are new here."""
+    said, new = phonesync._manifests(importer.inbox_path()), {}
+    for r in phonesync.scan_inbox(phone_sync(), importer.inbox_path())["swings"]:
+        got = res.get(r["name"]) or {}
+        v = tee._good((said.get(r.get("sha256")) or ({}, None))[0].get("tee_in"))
+        if got.get("new") and v is not None:
+            new[got["session"], got["swing"]] = v
+    tee.set_tees(new)
+
+
 def import_swings(body):
     names = body.get("names")
     if not isinstance(names, list) or not names or len(names) > phonesync.MAX_BATCH:
@@ -47,6 +59,11 @@ def import_swings(body):
         return {"ok": False, "error": str(e)}
     new = sorted({v["session"] for v in res.values() if v.get("new")})
     if new:
+        labtests.swings_arrived()
+        try:
+            _tees(names, res)
+        except Exception as e:                              # the swings are in already
+            RECORDER.emit("logger", f"The tee heights weren't kept: {e}")
         RECORDER.emit("phone_sync", f"Imported {sum(1 for v in res.values() if v.get('new'))} swing(s) from the inbox: "
                       f"{', '.join(new)}", sessions=new)
     return {"ok": True, "imported": res, "sessions": new}

@@ -1,7 +1,7 @@
 import { getV2Raw } from "../core/data.js";
 import { $, h, s } from "../core/dom.js";
 import { clock, f0, f1, f2, isNum, sg0, sg1 } from "../core/fmt.js";
-import { V2_RANGES } from "../core/ranges.js";
+import { TESTED, isV2, rangeOf } from "../core/rangeof.js";
 import { AXES } from "../lab/raw.js";
 import { legend, tile } from "./card.js";
 import { makeChart } from "./chart.js";
@@ -15,7 +15,6 @@ import { toeView } from "./views.js";
 const V2_CHECKED = {
   // "v2_speed_c_mps": "2026-12-xx radar session",
 };
-const isV2 = (x) => x && x.board === "v2";
 const boardBadge = (x) => isV2(x) ? h("span", { class: "tag v2", title: "prototype v2.0: XIAO nRF52840 + LSM6DSV320X" }, "v2.0") : null;
 const v2Tag = (key) => /_experimental$/.test(key) && !V2_CHECKED[key]
   ? h("span", { class: "tag", title: "experimental: sign and scale unchecked until a launch monitor session" }, "experimental")
@@ -30,8 +29,8 @@ function v2Tiles(sw) {
   const speeds = [sw.v2_speed_a_mps, sw.v2_speed_b_mps, sw.v2_speed_c_mps].filter(isNum);
   const spread = speeds.length > 1 ? Math.max(...speeds) - Math.min(...speeds) : null;
   return h("div", { class: "grid g4", style: "margin-bottom:16px" },
-    tile("Club speed", f1(sw.v2_speed_c_mps), "m/s", isNum(sw.v2_speed_c_mps) ? `${f0(sw.v2_speed_c_mps * 2.23694)} mph · 3 methods within ${f1(spread)} m/s` : "estimate"),
-    tile("Face at impact", sg1(sw.v2_face_deg), "°", `+ closed · shaft lean ${sg1(sw.v2_shaft_lean_deg)}°`),
+    tile("Club speed", f1(sw.v2_speed_c_mps), "m/s", isNum(sw.v2_speed_c_mps) ? `${f0(sw.v2_speed_c_mps * 2.23694)} mph${spread == null ? "" : ` · ${speeds.length} methods within ${f1(spread)} m/s`}` : "estimate"),
+    tile("Face at impact", sg1(sw.v2_face_deg), "°", `+ closed, from address · shaft lean ${sg1(sw.v2_shaft_lean_deg)}°`),
     tile("Strike", sw.v2_ball === "yes" ? "ball" : sw.v2_ball === "no" ? "air" : "–", null,
       isNum(sw.v2_impact_shock_g) ? `shock ${f0(sw.v2_impact_shock_g)} g · high-g peak ${f0(sw.v2_hg_peak_g)} g` : "high-g shock"),
     tile("Tempo at 1 ms", isNum(sw.v2_ratio_1ms) ? f2(sw.v2_ratio_1ms) : "–", isNum(sw.v2_ratio_1ms) ? ": 1" : null,
@@ -47,21 +46,21 @@ async function v2PlayerCard(sw) {
   const pts = d.points.map((r) => [r[0], r[4]]);
   return swingPlayerCard(pseudo, pts, {
     height: 330, stepMs: 1, title: "Setup to contact · 1 ms", peakLabel: "impact", xLabel: "ms from impact (high-g)",
-    eventsLabel: "1 ms takeaway / top (rotation reversal) / impact",
+    eventsLabel: "1 ms takeaway / top / impact",
     extraMarkers: [{ t: ev.top_valley, label: "valley top", row: 1 }, { t: ev.finish, label: "finish", row: 1 }],
   });
 }
 
 function v2Card(sw) {
   const card = h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", null, "v2 measurements"),
-    h("span", { class: "muted small" }, "prototype v2.0 · every number is an estimate until its reference session · ± = where 95 of 100 simulated swings landed")));
+    h("span", { class: "muted small" }, "prototype v2.0 · every number is an estimate until its reference session · ± = where 95 of 100 swings should be, from first tests (speed, tempo, face) or simulated swings")));
   if (sw.v2_status && !String(sw.v2_status).startsWith("ok")) card.append(h("div", { class: "note warn" }, "Board: ", sw.v2_status));
   if (sw.v2_aligned === "cad") card.append(h("div", { class: "note", "data-align": "cad" },
     `Club angles use the sensor's place in the ${sw.v2_head || ""} head's CAD, not a calibration: if the card sits 2° off, the loft can be about 2° and the face about 5° off.`));
   if (sw.v2_align_warning) card.append(h("div", { class: "note warn" }, "Sensor alignment: ", sw.v2_align_warning));
   const row = (label, key, val, sub) => h("div", { class: "hrow" }, h("span", null, label, sub ? h("span", { class: "muted small" }, " · " + sub) : null),
     h("span", null, val, " ", key ? v2Tag(key) : ""));
-  // how far off the number may be (simulated: core/ranges.js)
+  // how far off the number may be (rangeOf)
   const pm = (k, v, unit, dec = 1) => { const r = rangeOf(k, sw, v); return r == null ? "" : ` ±${r.toFixed(dec)}${unit}`; };
   const group = (title, ...rows) => h("div", { style: "margin-top:12px" }, h("h3", { style: "margin-bottom:4px" }, title), ...rows);
   const ok = [sw.v2_speed_a_mps, sw.v2_speed_b_mps, sw.v2_speed_c_mps].filter(isNum);
@@ -79,21 +78,21 @@ function v2Card(sw) {
         h("figure", null, toeView(sw.v2_address_loft_deg), h("figcaption", null, h("b", null, f1(sw.v2_address_loft_deg) + "°"), "loft (face from vertical)"))),
       row("Loft", "v2_address_loft_deg", `${f1(sw.v2_address_loft_deg)}°${pm("loft", sw.v2_address_loft_deg, "")}`, "face normal from level"),
       row("Lie", "v2_address_lie_deg", `${f1(sw.v2_address_lie_deg)}°${pm("lie", sw.v2_address_lie_deg, "")}`, "shaft from level"),
-      row("Face", "v2_address_face_deg", `${sg1(sw.v2_address_face_deg)}°`, "+ closed vs square to the shaft (not aim at the target)")),
+      row("Face to shaft", "v2_address_face_deg", `${sg1(sw.v2_address_face_deg)}°`, "from square to the shaft: + with the hands ahead")),
     group("Impact",
       row("Face angle", "v2_face_deg", `${sg1(sw.v2_face_deg)}°${pm("face", sw.v2_face_deg, "")}`, "vs address"),
       row("Dynamic loft", "v2_dyn_loft_deg", `${f1(sw.v2_dyn_loft_deg)}°${pm("dyn_loft", sw.v2_dyn_loft_deg, "")}`),
       row("Dynamic lie", "v2_dyn_lie_deg", `${f1(sw.v2_dyn_lie_deg)}°${pm("dyn_lie", sw.v2_dyn_lie_deg, "")}`),
       row("Shaft lean", "v2_shaft_lean_deg", `${sg1(sw.v2_shaft_lean_deg)}°${pm("shaft_lean", sw.v2_shaft_lean_deg, "")}`, "+ forward"),
       row("Face rotation rate", "v2_face_rate_dps", `${f0(sw.v2_face_rate_dps)} °/s`, "closing rate at impact"),
-      row("Strike", "v2_ball", sw.v2_ball === "yes" ? `ball · ${f0(sw.v2_impact_shock_g)} g shock`
+      row("Strike", "v2_ball", sw.v2_ball === "yes" ? isNum(sw.v2_impact_shock_g) ? `ball · ${f0(sw.v2_impact_shock_g)} g shock` : "ball"
         : sw.v2_ball === "unknown" ? "unknown (sensor gap at impact)" : "air swing", "from the high-g jump")),
     group("Phases at 1 ms",
-      row("Backswing / downswing", "v2_backswing_1ms", `${f0(sw.v2_backswing_1ms)} / ${f0(sw.v2_downswing_1ms)} ms`, "top = rotation reversal"),
+      row("Backswing / downswing", "v2_backswing_1ms", `${f0(sw.v2_backswing_1ms)} / ${f0(sw.v2_downswing_1ms)} ms`, "top = the clubhead turns back (up to 0.9.6: the club stops turning)"),
       row("Tempo ratio", "v2_ratio_1ms", f2(sw.v2_ratio_1ms) + " : 1" + pm("tempo", sw.v2_ratio_1ms, "", 2), `v1 method (5 ms): ${f2(sw.tempo_ratio)}`),
       row("Pause at the top / transition", "v2_pause_ms", `${f0(sw.v2_pause_ms)} / ${f0(sw.v2_transition_ms)} ms`),
       row("Backswing turn / face roll", "v2_backswing_turn_deg", `${f0(sw.v2_backswing_turn_deg)}° / ${f0(sw.v2_backswing_roll_deg)}°`)),
-    group("Experimental (sign and scale unchecked until a launch monitor)",
+    sw.v2_aligned === "cal" ? "" : group("Experimental (sign and scale unchecked until a launch monitor)",
       row("Club path", "v2_path_deg_experimental", `${sg1(sw.v2_path_deg_experimental)}°${pm("path", sw.v2_path_deg_experimental, "")}`),
       row("Attack angle", "v2_attack_deg_experimental", `${sg1(sw.v2_attack_deg_experimental)}°${pm("attack", sw.v2_attack_deg_experimental, "")}`)));
   return card;
@@ -166,20 +165,4 @@ async function v2RawCard(sw) {
   return host;
 }
 
-const V2_1MS = { tempo: "v2_ratio_1ms", backswing: "v2_backswing_1ms", downswing: "v2_downswing_1ms" };
-/** How far off a v2 number may be, in its own unit (simulated: core/ranges.js). null = no range: v1, a tempo from the older
- *  5 ms method, a number the board calls uncertain, samples missing before impact, or firmware before the simulated 0.9.1.
- *  The app has the same rules (lib/logic/goals.dart). */
-function rangeOf(k, x, v) {
-  const r = V2_RANGES[k], time = V2_1MS[k];
-  if (!r || !isV2(x) || !isNum(v)) return null;
-  const fw = /swing_lab_v2 (\d+)\.(\d+)\.(\d+)/.exec(x.fw || "");
-  if (fw && fw[1] * 1e6 + fw[2] * 1e3 + +fw[3] < 9001) return null;
-  const doubt = String(x.v2_uncertain || "");
-  if (time && (!isNum(x[time]) || doubt.includes("tempo"))) return null;
-  if (!time && k !== "loft" && k !== "lie" && (doubt.includes("impact") || x.v2_gap_bridged_ms > 0)) return null;
-  const size = x.v2_aligned === "cad" ? r[2] : r[1];
-  return r[0] === "pct" ? Math.abs(v) * size / 100 : size;
-}
-
-export { V2_CHECKED, boardBadge, isV2, setupLoft, setupSide, v2Card, v2HealthCard, v2PlayerCard, v2RawCard, v2Tag, v2Tiles, rangeOf };
+export { TESTED, V2_CHECKED, boardBadge, isV2, setupLoft, setupSide, v2Card, v2HealthCard, v2PlayerCard, v2RawCard, v2Tag, v2Tiles, rangeOf };

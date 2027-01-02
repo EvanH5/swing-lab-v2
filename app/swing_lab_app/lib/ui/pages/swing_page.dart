@@ -3,15 +3,20 @@
 // (30 days to restore it).
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/clips.dart';
 import '../../logic/days.dart';
 import '../../logic/goals.dart';
 import '../face_map.dart';
 import '../instruments.dart';
+import '../path_view.dart';
 import '../shell.dart';
+import '../tee.dart';
 import '../tokens.dart';
 import '../widgets.dart';
 import 'edit_swing.dart';
+import 'replay_page.dart';
 import 'today_page.dart';
+import 'videos_page.dart';
 
 void openSwing(BuildContext context, AppModel model, DaySwing s) => Navigator.of(context).push(
   MaterialPageRoute(
@@ -42,7 +47,9 @@ class _SwingPageState extends State<SwingPage> {
     final e = s.e;
     (List<(double, double)>, double?, double?, double?) got = (const [], null, null, null);
     try {
-      got = profileOf((await widget.model.link.store.record(e)).summary, e.values);
+      final summary = (await widget.model.link.store.record(e)).summary;
+      final end = (await widget.model.paths.of(e)).endMs;
+      got = profileOf(summary, e.values, endMs: end);
     } catch (_) {
       // no curve: the page says so
     }
@@ -173,11 +180,25 @@ class _SwingPageState extends State<SwingPage> {
                         style: t.quiet(14),
                       ),
                     ],
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        SLButton('Watch it in 3D', onPressed: () => openReplay(context, widget.model, s)),
+                        if (canFly(e))
+                          SLButton(
+                            'Watch the ball fly',
+                            onPressed: () => openReplay(context, widget.model, s, view: 'shot'),
+                          ),
+                      ],
+                    ),
                   ],
                 );
               },
             ),
           ),
+          SwingVideo(model: widget.model, swing: s, curve: curve),
           Band(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +209,8 @@ class _SwingPageState extends State<SwingPage> {
                   const SizedBox(height: 8),
                   GoalRow.of(face, first: true),
                   Text(
-                    'From above, the target straight up. The wedge is your goal; angles are drawn six times larger than they were.',
+                    'From above, the target straight up, for a right-handed player. The green ticks are your goal, and the '
+                    'angle is drawn four times larger than it was. It is measured from where the face pointed at address.',
                     style: t.quiet(14),
                   ),
                 ] else
@@ -202,11 +224,40 @@ class _SwingPageState extends State<SwingPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const BandTitle('The contact'),
-                StrikesOf(model: widget.model, swings: [e], builder: (context, k) => ContactOne(k?.first)),
+                StrikesOf(
+                  model: widget.model,
+                  swings: [e],
+                  builder: (context, k) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ContactOne(k?.first),
+                      if (e.ball == true || k?.first.hit == true)
+                        TeeOf(
+                          model: widget.model,
+                          swing: e,
+                          day: dayE,
+                          onChanged: () {
+                            if (mounted) setState(() {});
+                            _load();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
           Band(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const BandTitle('The path'),
+                PathOne(model: widget.model, swing: e),
+              ],
+            ),
+          ),
+          Band(
+            sand: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -284,13 +335,18 @@ class _SwingPageState extends State<SwingPage> {
                         ? '–'
                         : '${sg1(e.num('v2_shaft_lean_deg'))}°${pm('shaft_lean', e.num('v2_shaft_lean_deg'), '°')}',
                   ),
+                  if (e.num('reread_ms') case final late?)
+                    dl('Impact read again', "${f0(late.abs())} ms ${late > 0 ? 'earlier' : 'later'} than the club's"),
+                  if (e.values['reread_from'] != null) dl('Read again', 'the club gave no numbers'),
                   dl(
                     'Ball strike',
                     e.ball == null
                         ? '–'
                         : e.ball!
-                        ? 'yes (${val('v2_impact_shock_g', 0, ' g')})'
-                        : 'air swing',
+                        ? (e.num('reread_ms') != null && e.num('v2_impact_shock_g') == null
+                              ? 'yes, missed by the club'
+                              : 'yes (${val('v2_impact_shock_g', 0, ' g')})')
+                        : 'none felt by the club',
                   ),
                   sub('Address'),
                   dl('Loft', val('v2_address_loft_deg', 1, '°') + pm('loft', e.num('v2_address_loft_deg'), '°')),
@@ -326,4 +382,70 @@ class _SwingPageState extends State<SwingPage> {
       ),
     );
   }
+}
+
+/// The swing's video with its curve under it: both show the same moment. Nothing without a video.
+class SwingVideo extends StatefulWidget {
+  final AppModel model;
+  final DaySwing swing;
+  final (List<(double, double)>, double?, double?, double?)? curve;
+  const SwingVideo({super.key, required this.model, required this.swing, required this.curve});
+  @override
+  State<SwingVideo> createState() => _SwingVideoState();
+}
+
+class _SwingVideoState extends State<SwingVideo> {
+  int which = 0; // a swing can have more than one
+  final at = ValueNotifier<double?>(null); // s from the hit
+
+  @override
+  void dispose() {
+    at.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.model.clips,
+    builder: (context, _) {
+      final t = SL.of(context), clips = widget.model.clips.of(widget.swing.e), c = widget.curve;
+      if (clips.isEmpty) return const SizedBox.shrink();
+      final Clip clip = clips[which.clamp(0, clips.length - 1)];
+      final hit = c?.$4;
+      // a clip marked by the club's clock counts from the club's own moment of impact, the others from the real one
+      final filmed = clip.hitBy == 'clock' ? impactOnCurve(widget.swing.e.said) : hit;
+      return Band(
+        sand: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const BandTitle('The video'),
+            if (clips.length > 1)
+              Seg(
+                items: [for (final (i, x) in clips.indexed) ('$i', '${i + 1}. ${views[x.view]}')],
+                value: '${clips.indexOf(clip)}',
+                onChanged: (v) => setState(() => which = int.parse(v)),
+              ),
+            if (c != null && c.$1.length > 1 && hit != null && clip.hit != null) ...[
+              ValueListenableBuilder(
+                valueListenable: at,
+                builder: (context, s, _) => SwingCurve(
+                  pts: c.$1,
+                  takeaway: c.$2,
+                  top: c.$3,
+                  impact: hit,
+                  height: 80,
+                  at: s == null ? null : (filmed ?? hit) + s * 1000,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text('The dot on the curve is the moment in the video.', style: t.quiet(14)),
+              const SizedBox(height: 10),
+            ],
+            ClipCard(model: widget.model, clip: clip, onTime: (s) => at.value = s),
+          ],
+        ),
+      );
+    },
+  );
 }

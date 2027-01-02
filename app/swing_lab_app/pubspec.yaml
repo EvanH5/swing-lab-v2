@@ -43,6 +43,7 @@ dependencies:
   webview_flutter_wkwebview: ^3.27.2
   webview_flutter_android: ^4.14.1
   share_plus: ^13.3.1
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -54,6 +55,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  video_player_platform_interface: ^6.9.0
+  webview_flutter_platform_interface: ^2.15.1
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -67,11 +70,14 @@ flutter:
   uses-material-design: true
 
   # The two looks (the same fonts and pictures as the website, web/static), the club face for the contact map, and the
-  # head's model for finding the strike spot (a copy of web/swinglab/strike_model.json: strike_test.dart compares them).
+  # head's models for finding the strike spot (copies of web/swinglab's: strike_test.dart and shock_test.dart compare them).
   assets:
     - assets/scenery/
     - assets/face/
+    - assets/replay/
     - assets/strike_model.json
+    - assets/shock_model.json
+    - assets/after_model.json
     - assets/fonts/LICENSE-archivo.txt
     - assets/fonts/LICENSE-figtree.txt
     - assets/fonts/LICENSE-gloock.txt

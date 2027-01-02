@@ -54,12 +54,12 @@ const V2_CHOICES = ["speed", "face", "tempo", "strike", "loft", "lie", "shaft_le
 /** Which rows a swing shows: v2 from the player's choice (settings ui.goal_rows), v1 always the four it has. */
 function rowsFor(x, settings) {
   if (!isV2(x)) return V1_ROWS;
-  const pick = ((settings && settings.ui && settings.ui.goal_rows) || V2_DEFAULT_ROWS).filter((k) => METRICS[k]);
+  const pick = ((settings && settings.ui && settings.ui.goal_rows) || V2_DEFAULT_ROWS).filter((k) => METRICS[k] && !(METRICS[k].experimental && x.v2_aligned === "cal"));   // a calibrated club has its own path card (ui/pathcard.js)
   return pick.length ? pick : V2_DEFAULT_ROWS;
 }
 
 const rangeText = (m, r) => "±" + (m.unit === "ms" ? f0(r) : m.unit === ": 1" ? f2(r) : f1(r));
-const RANGE_NOTE = "95 of 100 simulated swings were within this range. Simulated, not measured: a launch monitor session has to check it.";
+const RANGE_NOTE = "95 of 100 swings should be within this range. Speed, tempo and face: from this club's first tests. The rest: from simulated swings. A launch monitor session has to check it.";
 
 /** One metric's numbers for a swing: {st, value, text, unit, ctx, tag}. */
 function evalMetric(k, x, ctx) {

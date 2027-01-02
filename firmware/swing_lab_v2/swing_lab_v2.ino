@@ -35,7 +35,7 @@
 #include "src/hw/ble_link.h"
 #include "src/hw/hang_hw.h"
 
-#define FW_NAME "swing_lab_v2 0.9.5"
+#define FW_NAME "swing_lab_v2 0.9.7"
 static const char *FW_VERSION = FW_NAME " (swing loop on the board; deep sleep with button wake; idle CPU sleeps between loops; "
                                         "fault-hardened: power cuts, sensor resets, Bluetooth drop-outs; knows the v2.2 head, alignment calibration; "
                                         "bridges or withholds what a sensor gap hides; restarts itself if it hangs)";
@@ -377,7 +377,7 @@ static bool measurePosition(float xl[3], float hg[3], float *temp, float *gyro =
   // Still noise is 0.10 dps and 1.4-1.7 mg (bench_04); anything well above that moved.
   if (gsd > 0.3f || xsd > 4.0f) {
     Serial.print(F("# it moved (gyro sd ")); Serial.print(gsd, 2); Serial.print(F(" dps, accel sd "));
-    Serial.print(xsd, 1); Serial.println(F(" mg) - steady it, hands off, and type m again"));
+    Serial.print(xsd, 1); Serial.println(F(" mg) - steady it, hands off, and measure again"));
     return false;
   }
   return true;
@@ -501,6 +501,27 @@ static void showAlign() {
   Serial.println(used ? F("# alignment (stored, used for every swing)") : F("# alignment (stored, NOT used: it was made in another head)"));
   printAlign(a, used ? head : nullptr);
   Serial.println(F("# (run D again after the sensor card, the hosel or the head is changed: the board can't tell)"));
+}
+
+// g: loft and lie of the club held still, no swing needed (the setup angle test, logger/setup_angles.py).
+// The same calibration, directions and formula as the address angles of a swing.
+static void setupAngles() {
+  float xl[3], hg[3], temp = 0;
+  sc::StoredAlign al;
+  sc::ClubAxes axes = sc::clubAxes(currentHead(), storedAlignment(al) ? &al : nullptr);
+  Serial.println(F("ANGLES_BEGIN"));
+  if (axes.source == sc::ALIGN_NONE) Serial.println(F("# no head set: no club angles on the bench"));
+  else if (measurePosition(xl, hg, &temp)) {
+    sc::StoredCal c;
+    bool cal = flashOk && sc::decodeCal(store.meta().cal, sizeof(store.meta().cal), c);
+    if (cal) for (int a = 0; a < 3; a++) xl[a] = (xl[a] - c.xl_offset_g[a]) / c.xl_scale[a];
+    sc::AddressAngles A = sc::addressAngles(sc::v3(xl[0], xl[1], xl[2]), axes);
+    Serial.print(F("# loft_deg: ")); Serial.println(A.loft_deg, 2);
+    Serial.print(F("# lie_deg: ")); Serial.println(A.lie_deg, 2);
+    Serial.print(F("# calibrated: ")); Serial.println(cal && axes.source == sc::ALIGN_CAL ? F("yes") : F("no"));
+  }
+  Serial.println(F("ANGLES_END"));
+  sensorInit();
 }
 
 static bool measureRoll(const float bias[3], sc::RollAxis &roll) {
@@ -799,6 +820,7 @@ static void finishSwing() {
   const sc::Settings &st = link.settings();
   set.grip_to_face_m = st.grip_to_face_m;
   set.grip_speed_mps = st.grip_speed_mps;
+  set.contact_lean_deg = sc::CONTACT_LEAN_DEG;
   set.sensor_to_face_m = sc::v3(st.sensor_to_face_m[0], st.sensor_to_face_m[1], st.sensor_to_face_m[2]);
   // the stored alignment calibration (D) if it was made in this head, else the CAD of the head the Mac
   // says it's in. On the bench (sensor_to_face_m 0,0,0) there's no head, so no club angles.
@@ -1003,6 +1025,7 @@ void loop() {
     else if (c == 'k') showCal();
     else if (c == 'K') accelCalibrate();
     else if (c == 'd') showAlign();
+    else if (c == 'g') setupAngles();
     else if (c == 'D') alignCalibrate();
     else if (c == 'z') goToSleep(sc::SLEEP_COMMAND);
     else if (c == 'S') dryRunSwing();
@@ -1010,7 +1033,7 @@ void loop() {
     else if (c == 'h')
       Serial.println(F("# " FW_NAME " commands: h=help  a=arm / cancel (like the button)  i=sensor init  t=self-test  s=store a test swing  "
                        "l=list stored swings  b=battery  f=flash init  c=LED colour test  x=sensor self-test  "
-                       "n/N=still test 20 s / 5 min  k/K=accel calibration show / run  d/D=alignment calibration show / run  z=sleep now (the button wakes it)  S=dry run (a synthetic swing through the whole pipeline)  m=memory left"));
+                       "n/N=still test 20 s / 5 min  k/K=accel calibration show / run  d/D=alignment calibration show / run  g=loft and lie now  z=sleep now (the button wakes it)  S=dry run (a synthetic swing through the whole pipeline)  m=memory left"));
   }
   pollSwingLoop();
   ble.service();

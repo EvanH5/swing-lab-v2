@@ -10,6 +10,9 @@ and contact times all varied) 95 of 100 came within 8 mm of the truth, half with
 hits are checked, the page says so. The same match gives how far the hit turned the face while the ball was on it: within
 0.4 deg in 95 of 100 of them. The player can mark where a hit really was (save_mark), and once there are MARKS_MIN of
 them their average miss is taken out.
+
+REAL hits upset the gyro, so a club with an alignment calibration is read by shock.py instead: from the 320 g sensor alone, also
+when the board missed the hit. How good those spots are stands there. New marks don't move them by themselves: tools/shock_marks.py does.
 """
 import csv
 import json
@@ -21,7 +24,7 @@ from pathlib import Path
 
 from .common import ROOT, num, read_csv
 from .library import safe_session
-from .v2swing import read_raw_v2
+from .v2swing import calibrated_mount, read_raw_v2
 
 MODEL = Path(__file__).with_name("strike_model.json")
 MARKS = ROOT / "data" / "strike_marks.csv"
@@ -153,6 +156,14 @@ def on_face(p):
     return FACE["toe"][0] <= p["toe"] <= FACE["toe"][1] and FACE["high"][0] <= p["high"] <= FACE["high"][1]
 
 
+def to_edge(r):
+    """shock.py's answer; one just past the edge, by no more than it is usually off, was met at the edge."""
+    if not r["sure"]:
+        return r
+    near = {k: min(max(r[k], FACE[k][0]), FACE[k][1]) for k in FACE}
+    return dict(r, **near) if all(abs(near[k] - r[k]) <= r[k + "_pm"] for k in FACE) else r
+
+
 def weight_behind(ns, speed, loft, attack):
     """kg: the weight that, simply pushed along, would take this hit. A tee gives 3 to 7 g, a foam ball 11 to 19."""
     into = speed * math.cos(math.radians(loft - attack))
@@ -164,17 +175,20 @@ def marks():
 
 
 def correction():
-    """What the marked hits say: {n, toe, high (mm to add), left (mm: 95 % of what then remains, from 5 marks on)}."""
+    """What the marked hits say: {n, toe, high (mm to add), left (mm: 95 % of what then remains, from 5 marks on), within (mm: the same as one distance)}."""
     # a spot that was off the face was no measurement: its mark counts for that swing, not for the correction
     d = [(m["toe_mm"] - m["felt_toe_mm"], m["high_mm"] - m["felt_high_mm"]) for m in marks() 
-         if m["felt_toe_mm"] is not None and m["felt_high_mm"] is not None and on_face({"toe": m["felt_toe_mm"], "high": m["felt_high_mm"]})]
+         if m["felt_toe_mm"] is not None and m["felt_high_mm"] is not None and on_face({"toe": m["felt_toe_mm"], "high": m["felt_high_mm"]})
+         and not calibrated_mount(_row(m["session"], m["swing"])[1] or {})]          # shock.py reads those: what the gyro felt there says nothing
     n = len(d)
     if n < MARKS_MIN:
-        return {"n": n, "toe": 0.0, "high": 0.0, "left": None}
+        return {"n": n, "toe": 0.0, "high": 0.0, "left": None, "within": None}
     mean = [sum(x[k] for x in d) / n for k in (0, 1)]
     sd = [math.sqrt(sum((x[k] - mean[k]) ** 2 for x in d) / (n - 1)) for k in (0, 1)]
     wide = (1.96 + 2.37 / (n - 1) + 2.8 / (n - 1) ** 2) * math.sqrt(1 + 1 / n)          # Student's t: few marks say little about the next hit
-    return {"n": n, "toe": mean[0], "high": mean[1], "left": {k: round(max(MARK_MM, wide * v), 1) for k, v in zip(("toe", "high"), sd)} if n >= 5 else None}
+    return {"n": n, "toe": mean[0], "high": mean[1], "left": {k: round(max(MARK_MM, wide * v), 1) for k, v in zip(("toe", "high"), sd)} if n >= 5 else None,
+            # 95 of 100 distances: 2.45 sd when both ways vary alike, 1.96 when only one does
+            "within": round(max(MARK_MM, wide / 1.96 * max(2.45 * math.hypot(*sd) / math.sqrt(2), 1.96 * max(sd))), 1) if n >= 5 else None}
 
 
 def _row(name, swing):
@@ -187,11 +201,43 @@ def _row(name, swing):
 _DONE = {}
 
 
+def _once(key, work):
+    if key not in _DONE:
+        if len(_DONE) > 256:
+            _DONE.clear()
+        _DONE[key] = work()
+    return _DONE[key]
+
+
+def _jolt(d, row, fname):
+    """What shock.py says about the hit in the recording, or None: no calibration, another head, or no jolt in it."""
+    from . import shock                                 # it borrows solve() from here
+    mount = calibrated_mount(row)
+    if not mount or not fname or (row.get("v2_head") or "") not in shock.model()["heads"]:
+        return None
+
+    def work():
+        rows = read_raw_v2(d / fname)[1]
+        at = shock.first_shock(rows, num(row.get("v2_impact_ms")) if row.get("v2_ball") == "yes" else None)
+        if at is None:
+            return None
+        r = shock.place(rows, *mount, at=at)
+        return dict(r if "why" in r else to_edge(r), method="jolt")
+    return _once((str(d / fname), (d / fname).stat().st_mtime, "jolt", mount, row.get("v2_ball"), row.get("v2_impact_ms")), work)
+
+
+def _hit(row, r):
+    return "yes" if r.get("method") == "jolt" else row.get("v2_ball") or None
+
+
 def felt(name, swing):
     """locate() for a swing, before any correction; cached by file time. None: no such swing."""
     d, row, fname = _row(name, swing)
     if not row:
         return None, None
+    jolt = _jolt(d, row, fname)
+    if jolt:
+        return row, jolt
     if row.get("v2_ball") == "no":
         return row, {"why": "nothing was hit"}
     ms = num(row.get("v2_impact_ms"))
@@ -200,11 +246,7 @@ def felt(name, swing):
     if (row.get("v2_head") or "") not in model()["heads"]:
         return row, {"why": "the head's model covers the printed v2.2 head only"}
     key = (str(d / fname), (d / fname).stat().st_mtime, ms)
-    if key not in _DONE:
-        if len(_DONE) > 256:
-            _DONE.clear()
-        _DONE[key] = locate(read_raw_v2(d / fname)[1], ms)
-    return row, _DONE[key]
+    return row, _once(key, lambda: locate(read_raw_v2(d / fname)[1], ms))
 
 
 def api_strike(q, name, swing):
@@ -214,9 +256,16 @@ def api_strike(q, name, swing):
         return None
     mine = next(({"toe": m["toe_mm"], "high": m["high_mm"]} for m in marks() if m["session"] == name and str(m["swing"]) == str(swing)), None)
     fix = correction()
-    out = {"available": False, "hit": row.get("v2_ball") or None, "mark": mine, "marks": fix["n"], "marks_min": MARKS_MIN}
+    out = {"available": False, "hit": _hit(row, r), "missed": r.get("method") == "jolt" and row.get("v2_ball") != "yes", "method": r.get("method", "twist"), "mark": mine, "marks": fix["n"], "marks_min": MARKS_MIN}
+    from .shotvideo import spot
+    out["video"] = spot(name, swing)                    # seen in a clip from behind, with what the club felt weighed in
     if "why" in r:
         return dict(out, why=r["why"])
+    if r.get("method") == "jolt":
+        out.update(ns=round(r["ns"], 3), contact_ms=round(r["contact_ms"], 2), what=None, checked=False)
+        if not on_face(r):
+            return dict(out, why="the hit doesn't fit anywhere on the face, so the spot isn't shown")
+        return dict(out, available=True, toe=round(r["toe"], 1), high=round(r["high"], 1), sure=r["sure"], pm={k: round(2 * r[k + "_pm"], 1) for k in ("toe", "high")})
     toe, high = r["toe"] + fix["toe"], r["high"] + fix["high"]
     kg = None
     v = [num(row.get(k)) for k in ("v2_speed_c_mps", "v2_dyn_loft_deg", "v2_attack_deg_experimental")]
@@ -233,7 +282,13 @@ def api_strikes(q, name):
     d = safe_session(name)
     if not d:
         return None
-    return {"swings": {r["swing"]: api_strike(q, name, r["swing"]) for r in read_csv(d / "swings.csv") if r.get("v2_ball")}}
+    return {"swings": {r["swing"]: api_strike(q, name, r["swing"]) for r in read_csv(d / "swings.csv") if r.get("v2_ball") or calibrated_mount(r)}}
+
+
+def api_strike_marks(q):
+    """GET /api/strike: how good the spots are on the hits the player marked: {marks, marks_min, within (mm: 95 of 100 spots are this close, from 5 marks on)}."""
+    fix = correction()
+    return {"marks": fix["n"], "marks_min": MARKS_MIN, "within": fix["within"]}
 
 
 _LOCK = threading.Lock()
@@ -248,11 +303,11 @@ def save_mark(body):
     new = None
     if body.get("remove") is not True:
         toe, high = num(body.get("toe")), num(body.get("high"))
-        if row.get("v2_ball") != "yes":
+        if _hit(row, r) != "yes":
             return {"ok": False, "error": "this swing hit nothing"}
         if toe is None or high is None or abs(toe) > 60 or abs(high) > 60:
             return {"ok": False, "error": "the spot must be on the face"}
-        ok = "toe" in r and on_face(r)
+        ok = "toe" in r and on_face(r) and r.get("method") != "jolt"      # marks correct the gyro's spots only
         new = dict(session=name, swing=swing, toe_mm=round(toe, 1), high_mm=round(high, 1), felt_toe_mm=round(r["toe"], 1) if ok else "",
                    felt_high_mm=round(r["high"], 1) if ok else "", marked=datetime.now().strftime("%Y-%m-%d %H:%M"))
     with _LOCK:

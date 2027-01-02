@@ -11,9 +11,11 @@ import '../../logic/progress.dart';
 import '../face_map.dart';
 import '../icons.dart';
 import '../shell.dart';
+import '../tee.dart';
 import '../tokens.dart';
 import '../widgets.dart';
 import 'day_page.dart';
+import 'film_page.dart';
 import 'swing_page.dart';
 
 class TodayPage extends StatelessWidget {
@@ -32,7 +34,10 @@ class TodayPage extends StatelessWidget {
       final entries = [for (final s in swings) s.e];
       return PageList(
         children: [
-          if (link.running) _Live(link: link) else _Hero(model: model, day: day, isToday: day == today, swings: swings),
+          if (link.running)
+            _Live(model: model)
+          else
+            _Hero(model: model, day: day, isToday: day == today, swings: swings),
           if (swings.isNotEmpty) ...[
             _LastSwing(model: model, s: swings.last, day: entries),
             VsGoals(
@@ -125,7 +130,14 @@ class _Hero extends StatelessWidget {
               const SizedBox(height: 12),
               Text(sub, style: t.text(16.5)),
               const SizedBox(height: 20),
-              SLButton('Connect the club', primary: true, big: true, dot: true, onPressed: model.link.start),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  SLButton('Connect the club', primary: true, big: true, dot: true, onPressed: model.link.start),
+                  if (model.filmer != null) FilmButton(model),
+                ],
+              ),
               if (model.link.message.isNotEmpty && !model.link.running) ...[
                 const SizedBox(height: 12),
                 Text(model.link.message, key: const Key('club-state'), style: t.quiet(14)),
@@ -175,8 +187,9 @@ class _Hero extends StatelessWidget {
 
 /// With the club: its state in large words, its battery, arm and done.
 class _Live extends StatelessWidget {
-  final ClubLink link;
-  const _Live({required this.link});
+  final AppModel model;
+  const _Live({required this.model});
+  ClubLink get link => model.link;
   @override
   Widget build(BuildContext context) {
     final st = link.status, on = link.state == LinkState.connected;
@@ -231,9 +244,11 @@ class _Live extends StatelessWidget {
                       big: true,
                       onPressed: () => link.armOrCancel(),
                     ),
+                  if (model.filmer != null) FilmButton(model),
                   SLButton(on ? 'Done' : 'Stop looking', big: true, onPressed: () => link.stop()),
                 ],
               ),
+              TeeNext(model),
             ],
           );
         },

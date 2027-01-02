@@ -170,7 +170,7 @@ async function pageVideo(main) {
           sumRow("Backswing time", "back", g.back, sg0, " ms"),
           sumRow("Downswing time", "down", g.down || g.back, sg0, " ms"),
           ...(scored.some((v) => v.sketch_1ms) ? [
-            h("tr", null, h("td", { colspan: 5, class: "muted small" }, "v2 swings, 1 ms events (top = rotation reversal):")),
+            h("tr", null, h("td", { colspan: 5, class: "muted small" }, "v2 swings, 1 ms events (top = the clubhead turns back; up to 0.9.6: the club stops turning):")),
             sumRow("Tempo ratio · v2 1 ms", "ratio", g.ratio, sg1, " %", true),
             sumRow("Backswing time · v2 1 ms", "back", g.back, sg0, " ms", true),
             sumRow("Downswing time · v2 1 ms", "down", g.down || g.back, sg0, " ms", true)] : [])))),

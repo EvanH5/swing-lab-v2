@@ -84,6 +84,7 @@ void writeSwingReport(Out &o, const V2Result &r, const V2Scales &sc, const Repor
     kvr(o, "v2_takeaway_ms", r.takeaway_ms, 2);
     kvr(o, "v2_top_ms", r.top_ms, 2);
     kvr(o, "v2_top_valley_ms", r.top_valley_ms, 2);
+    kv(o, "v2_top_by", r.head_times ? "head" : "turning");   // takeaway and top: the head's movement or the club's turning
     kvr(o, "v2_finish_ms", r.finish_ms, 2);
     kv(o, "v2_ball", r.ball ? "yes" : r.ball_unknown ? "unknown" : "no");   // unknown: a sensor gap at impact
     kvr(o, "v2_impact_shock_g", r.impact_shock_g, 0);
@@ -128,7 +129,7 @@ void writeSwingReport(Out &o, const V2Result &r, const V2Scales &sc, const Repor
     kvr(o, "v2_face_deg", r.face_deg, 2);
     kvr(o, "v2_dyn_loft_deg", r.dyn_loft_deg, 2);
     kvr(o, "v2_dyn_lie_deg", r.dyn_lie_deg, 2);
-    kvr(o, "v2_shaft_lean_deg", r.shaft_lean_deg, 2);
+    if (!r.impact_at_address) kvr(o, "v2_shaft_lean_deg", r.shaft_lean_deg, 2);   // else set, not measured
     kvr(o, "v2_face_rate_dps", r.face_rate_dps, 0);
     kvr(o, "v2_path_deg_experimental", r.path_deg, 1);
     kvr(o, "v2_attack_deg_experimental", r.attack_deg, 1);

@@ -9,6 +9,7 @@ import '../logic/days.dart';
 import '../logic/goals.dart';
 import '../logic/progress.dart';
 import '../logic/strike.dart';
+import '../logic/swing_path.dart';
 import 'tokens.dart';
 import 'widgets.dart';
 
@@ -55,63 +56,95 @@ class _Paint extends CustomPainter {
   }
 }
 
-/// The clubface from above with the target straight up: closed (+) turns it left. The wedge is the goal.
+/// The clubhead from above with the target straight up: closed (+) turns it left. The colored slice is how far it is turned,
+/// drawn 4 times larger; the side it turned to is named in bold; the green ticks are the goal.
 class FaceFromAbove extends StatelessWidget {
   final double face, tol;
   const FaceFromAbove(this.face, this.tol, {super.key});
   @override
   Widget build(BuildContext context) {
-    final t = SL.of(context);
-    return ExcludeSemantics(
+    final t = SL.of(context), word = faceWord(face);
+    return Semantics(
+      label:
+          'The clubhead from above, ${word == 'square' ? 'square' : '${face.abs().toStringAsFixed(1)} degrees $word'}',
       child: SizedBox(
-        height: 170,
+        height: 220,
         width: double.infinity,
         child: CustomPaint(
           painter: _Paint([face, tol, t], (c, s) {
-            final foot = Offset(s.width / 2, s.height - 26), r = s.height - 34;
+            const times = 4.0;
+            final foot = Offset(s.width / 2, s.height - 36), r = s.height - 62;
+            final turn = -face.clamp(-15.0, 15.0) * times;
             c.drawPath(
               Path()
                 ..moveTo(foot.dx, foot.dy)
-                ..lineTo(_on(foot, r, -tol * _times).dx, _on(foot, r, -tol * _times).dy)
-                ..arcToPoint(_on(foot, r, tol * _times), radius: Radius.circular(r))
+                ..arcTo(
+                  Rect.fromCircle(center: foot, radius: r - 16),
+                  (math.min(0, turn) - 90) * math.pi / 180,
+                  turn.abs() * math.pi / 180,
+                  false,
+                )
                 ..close(),
-              Paint()..color = t.good.withValues(alpha: 0.22),
+              Paint()..color = t.pop.withValues(alpha: 0.3),
             );
-            final line = Paint()
-              ..color = t.muted
-              ..strokeWidth = 1.4;
-            _dashed(c, foot, foot - Offset(0, r + 4), line);
-            _word(c, 'closed', Offset(foot.dx - r * 0.95, 14), t.quiet(13));
-            _word(c, 'open', Offset(foot.dx + r * 0.95, 14), t.quiet(13));
+            _dashed(
+              c,
+              foot,
+              foot - Offset(0, r + 4),
+              Paint()
+                ..color = t.muted
+                ..strokeWidth = 1.4,
+            );
+            _word(c, 'target', foot - Offset(0, r + 15), t.quiet(13));
+            for (final a in [-tol * times, tol * times]) {
+              c.drawLine(
+                _on(foot, r - 8, a),
+                _on(foot, r + 5, a),
+                Paint()
+                  ..color = t.good
+                  ..strokeWidth = 3,
+              );
+            }
+            for (final (w, x, text) in [('closed', -1, '‹ closed'), ('open', 1, 'open ›')]) {
+              final it = w == word;
+              _word(
+                c,
+                text,
+                Offset(foot.dx + x * math.min(s.width / 2 - 4, r + 6), foot.dy - r * 0.36),
+                it ? t.text(19, weight: FontWeight.w800) : t.quiet(15),
+                align: x < 0 ? 0 : 1,
+              );
+            }
             c.save();
             c.translate(foot.dx, foot.dy);
-            c.rotate(-_shown(face, 9, tol) * _times * math.pi / 180);
+            c.rotate(turn * math.pi / 180);
             final aim = Paint()
               ..color = t.pop
-              ..strokeWidth = 3
+              ..strokeWidth = 3.4
               ..strokeCap = StrokeCap.round;
-            c.drawLine(const Offset(0, -10), Offset(0, -r + 16), aim);
+            c.drawLine(const Offset(0, -16), Offset(0, -r + 16), aim);
             c.drawPath(
               Path()
-                ..moveTo(-7, -r + 16)
-                ..lineTo(0, -r + 3)
-                ..lineTo(7, -r + 16)
+                ..moveTo(-9, -r + 17)
+                ..lineTo(0, -r)
+                ..lineTo(9, -r + 17)
                 ..close(),
               Paint()..color = t.pop,
             );
-            // the head from above: a thin topline, thicker toward the sole, the hosel at the heel
+            // the head from above: the face in color, thicker toward the toe, the hosel at the heel: the right-handed player stands on the left
             final head = Path()
-              ..moveTo(-46, -7)
-              ..lineTo(36, -7)
-              ..quadraticBezierTo(46, -7, 46, 1)
-              ..quadraticBezierTo(46, 7, 36, 7)
-              ..lineTo(-32, 11)
-              ..quadraticBezierTo(-52, 11, -52, 1)
-              ..quadraticBezierTo(-52, -7, -46, -7)
+              ..moveTo(68, -11)
+              ..lineTo(-52, -11)
+              ..quadraticBezierTo(-66, -11, -66, 0)
+              ..quadraticBezierTo(-66, 9, -52, 10)
+              ..lineTo(46, 18)
+              ..quadraticBezierTo(76, 19, 76, 3)
+              ..quadraticBezierTo(76, -11, 68, -11)
               ..close();
             c.drawPath(head, Paint()..color = t.ink);
-            c.drawCircle(const Offset(41, 1), 7.5, Paint()..color = t.muted);
-            c.drawCircle(const Offset(41, 1), 4.6, Paint()..color = t.ink);
+            c.drawLine(const Offset(69, -11), const Offset(-52, -11), aim);
+            c.drawCircle(const Offset(-57, 0), 10, Paint()..color = t.muted);
+            c.drawCircle(const Offset(-57, 0), 6, Paint()..color = t.ink);
             c.restore();
           }),
         ),
@@ -408,9 +441,17 @@ class SwingBars extends StatelessWidget {
 class Scorecard extends StatelessWidget {
   final List<DaySwing> swings;
   final List<Strike>? strikes; // null: still being worked out
+  final List<SwingPath>? paths; // the same
   final Goals goals;
   final ValueChanged<DaySwing> onOpen;
-  const Scorecard({super.key, required this.swings, required this.strikes, required this.goals, required this.onOpen});
+  const Scorecard({
+    super.key,
+    required this.swings,
+    required this.strikes,
+    this.paths,
+    required this.goals,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -420,11 +461,20 @@ class Scorecard extends StatelessWidget {
     String mean(Iterable<double?> v, String Function(double?) f) => f(meanOf(v));
     final all = swings.map((s) => s.e);
     final placed = (strikes ?? const <Strike>[]).where((s) => s.placed).map((s) => s.offMiddle);
+    SwingPath? pathAt(int i) => paths == null || paths![i].why != null ? null : paths![i];
+    double? toPath(int i) => faceToPath(swings[i].e.faceDeg, pathAt(i));
+    // a number without its sign, and the word that says which way
+    (String, String) face(double? v) => v == null ? ('–', '') : (f1(v.abs()), faceWord(v));
+    (String, String) path(double? v) => v == null ? ('–', '') : (f0(v.abs()), _inOut(v));
+    (String, String) facePath(double? v) => v == null ? ('–', '') : (f0(v.abs()), faceWord(v, 0));
+    final each = [for (var i = 0; i < swings.length; i++) i];
     final averages = [
-      mean(all.map((e) => e.speedMph), f1),
-      mean(all.map((e) => e.faceDeg), sg1),
-      mean(all.map((e) => e.tempoRatio), f2),
-      mean(placed, f0),
+      (mean(all.map((e) => e.speedMph), f1), ''),
+      (mean(all.map((e) => e.tempoRatio), f2), ''),
+      face(meanOf(all.map((e) => e.faceDeg))),
+      path(meanOf(each.map((i) => pathAt(i)?.pathDeg))),
+      facePath(meanOf(each.map(toPath))),
+      (mean(placed, f0), ''),
     ];
     Widget cell(Widget child, {double height = 46, bool line = true, Color? color, bool left = false}) => Container(
       height: height,
@@ -448,6 +498,15 @@ class Scorecard extends StatelessWidget {
             ),
       child: Text(v, style: t.text(14.5, weight: FontWeight.w600, height: 1.1)),
     );
+    Widget said((String, String) v, String? status) => v.$2.isEmpty
+        ? mark(v.$1, status)
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              mark(v.$1, status),
+              Text(v.$2, style: t.text(11.5, color: t.muted, height: 1.15)),
+            ],
+          );
     Widget headCell(String v) => cell(
       Text(
         v,
@@ -475,11 +534,14 @@ class Scorecard extends StatelessWidget {
       final e = s.e, k = strikes?[i];
       String st(String m) => metric(m, e, goals, const []).status ?? '';
       String? only(String m) => st(m).isEmpty ? null : st(m);
-      final face = metric('face', e, goals, const []);
+      final way = pathAt(i), fp = toPath(i);
       return Tappable(
         label:
             'Swing ${s.n}: ${e.speedMph == null ? 'no speed' : '${f1(e.speedMph)} miles per hour'}'
-            '${face.has ? ', face ${face.text}°${face.suffix}' : ''}, tempo ${f2(e.tempoRatio)} to 1'
+            ', tempo ${f2(e.tempoRatio)} to 1'
+            '${e.faceDeg == null ? '' : ', face ${f1(e.faceDeg!.abs())}° ${faceWord(e.faceDeg!)}'}'
+            '${way == null ? '' : ', path ${f0(way.pathDeg.abs())}° ${_inOut(way.pathDeg)}'}'
+            '${fp == null ? '' : ', face to path ${f0(fp.abs())}° ${faceWord(fp, 0)}'}'
             '${k != null && k.placed ? ', hit ${spotWords(k.toe!, k.high!)}' : ''}, ${onGoal(e, goals) ? 'on goal' : 'off goal'}',
         onTap: () => onOpen(s),
         child: ExcludeSemantics(
@@ -487,8 +549,10 @@ class Scorecard extends StatelessWidget {
             children: [
               headCell('${s.n}'),
               cell(mark(f0(e.speedMph), only('speed'))),
-              cell(mark(sg1(e.faceDeg), only('face'))),
               cell(mark(f1(e.tempoRatio), only('tempo'))),
+              cell(said(face(e.faceDeg), only('face'))),
+              cell(paths == null ? mark('', null) : said(path(pathAt(i)?.pathDeg), null)),
+              cell(paths == null ? mark('', null) : said(facePath(toPath(i)), null)),
               cell(
                 k == null
                     ? mark('', null)
@@ -541,8 +605,10 @@ class Scorecard extends StatelessWidget {
                         ),
                         for (final (a, b) in const [
                           ('Speed', 'mph'),
-                          ('Face', '+ closed'),
                           ('Tempo', 'to 1'),
+                          ('Face', '° at impact'),
+                          ('Path', '° of swing'),
+                          ('Face', '° to path'),
                           ('Contact', 'mm off'),
                         ])
                           cell(label(a, b), left: true),
@@ -557,7 +623,7 @@ class Scorecard extends StatelessWidget {
                         : Column(
                             children: [
                               headCell(''),
-                              for (var k = 0; k < 4; k++)
+                              for (var k = 0; k < 6; k++)
                                 cell(const SizedBox(), color: t.panel2.withValues(alpha: 0.6)),
                             ],
                           ),
@@ -568,7 +634,7 @@ class Scorecard extends StatelessWidget {
                       ? Column(
                           children: [
                             headCell(''),
-                            for (var k = 0; k < 4; k++) cell(const SizedBox(), color: t.panel2),
+                            for (var k = 0; k < 6; k++) cell(const SizedBox(), color: t.panel2),
                           ],
                         )
                       : Semantics(
@@ -580,7 +646,14 @@ class Scorecard extends StatelessWidget {
                                 headCell('Avg'),
                                 for (final a in averages)
                                   cell(
-                                    Text(a, style: t.text(14.5, weight: FontWeight.w700, height: 1.1)),
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(a.$1, style: t.text(14.5, weight: FontWeight.w700, height: 1.1)),
+                                        if (a.$2.isNotEmpty)
+                                          Text(a.$2, style: t.text(11.5, color: t.muted, height: 1.15)),
+                                      ],
+                                    ),
                                     color: t.panel2,
                                   ),
                               ],
@@ -593,10 +666,18 @@ class Scorecard extends StatelessWidget {
           ),
         Text(
           'A circle is inside your goal and a square is outside it. Contact is how far from the middle of the face you hit it, '
-          'circled when solid (within ${solidMm.toStringAsFixed(0)} mm). All of it is estimated. Tap a column to open its swing.',
+          'circled when solid (within ${solidMm.toStringAsFixed(0)} mm). All of it is estimated: path only to about ±4°, from 36 swings on video${(paths ?? const []).any((p) => p.video != null) ? ' (closer where the Mac read it from the swing\'s own video)' : ''}, '
+          'and face to path to about ±$facePathPm°. Tap a column to open its swing.',
           style: t.quiet(14),
         ),
       ],
     );
   }
 }
+
+/// The way the club went, short enough for the scorecard.
+String _inOut(double v) => v.round() == 0
+    ? 'straight'
+    : v > 0
+    ? 'in-out'
+    : 'out-in';

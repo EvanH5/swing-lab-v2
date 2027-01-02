@@ -2,6 +2,7 @@
 import json
 import re
 
+from .tee import tee_of
 from .common import RAW, VIDEO, _address, apply_corr, num, read_csv, version_of
 
 
@@ -63,6 +64,21 @@ def session_who(d):
         return None
 
 
+LEAN = 1.5      # deg the club's path reads too far in to out (swingpath.py says from what): taken off every path from that address, one right-handed player's. 0 turns it off
+
+
+def from_address(r):
+    """The face and path at impact of a v2 row, measured from where the face pointed at address, as the replay and swing_path() do: the row's
+    changed columns. The club measures both from square to the shaft at address. That line turns with the hands: on 2026-12-30 the face read
+    10 and 17 deg "closed" there with the hands set forward and 16 "open" with them back. Face to path is the same from either line, but for
+    LEAN, which swing_path() takes off the path and not off the face: the ball's flight showed no such lean in the face (5 clean and 4 thin hits, 2026-12-31)."""
+    at = num(r.get("v2_address_face_deg"))
+    if at is None:
+        return {}
+    out = {"v2_face_deg": -at, "v2_path_deg_experimental": at - LEAN}
+    return {k: round(num(r[k]) + v, 2) for k, v in out.items() if num(r.get(k)) is not None}
+
+
 def swing_row(name, r, corr, who_am_i=None):
     apply_corr(corr, name, r, r.get("swing"))
     out = dict(r)
@@ -75,8 +91,10 @@ def swing_row(name, r, corr, who_am_i=None):
         f = num(v)
         if f is not None and k not in ("swing", "time", "club", "notes", "profile_file", "raw_file", "fw"):
             out[k] = f
+    out.update(from_address(out))
     out["swing"] = int(num(r.get("swing")) or 0)
     out["session"] = name
+    out["tee_in"] = tee_of(name, out["swing"])          # what the player said, in from the mat to the ball: 0 = on the mat, None = not known
     # not golf swings, so the Player pages, goals and progress leave them out (the Lab still lists them, and Swings
     # shows them on request): a synthetic swing sent through the board's pipeline (v2 'S', 0.5.2+), and anything
     # recorded with the board on the bench. A club set in session_corrections.csv makes a bench swing count again.

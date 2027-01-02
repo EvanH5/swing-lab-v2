@@ -25,7 +25,7 @@ function seg(items, cur, onPick, label) {
 function thinCurve(pts, ev, player, cleanup, two) {
   const cv = h("canvas", { class: "thin-curve", "aria-label": "Swing curve: drag to scrub", role: "slider",
     tabindex: 0, "aria-valuemin": 0, "aria-valuemax": 100 });
-  const t0 = pts.length ? pts[0][0] : 0, t1 = pts.length ? pts[pts.length - 1][0] : 1;
+  const t0 = pts.length ? pts[0][0] : 0, t1 = pts.until ?? (pts.length ? pts[pts.length - 1][0] : 1);
   const top = Math.max(1, ...pts.map((p) => p[1]), ...(two ? two.pts.map((p) => p[1]) : []));
   let W = 0, cur = player.t;
   const X = (t) => ((t - t0) / (t1 - t0)) * W;
@@ -47,7 +47,7 @@ function thinCurve(pts, ev, player, cleanup, two) {
     c.beginPath();
     pts.forEach(([t, v], i) => { const x = X(t), y = H - 2 - (v / top) * (H - 5); i ? c.lineTo(x, y) : c.moveTo(x, y); });
     c.strokeStyle = cssVar(two ? two.colors[0] : "--ink"); c.lineWidth = two ? 2 : 1.8; c.lineJoin = "round"; c.stroke();
-    c.lineTo(W, H); c.lineTo(0, H); c.closePath(); c.globalAlpha = 0.1; c.fillStyle = cssVar("--ink"); c.fill(); c.globalAlpha = 1;
+    c.lineTo(pts.length ? X(pts[pts.length - 1][0]) : W, H); c.lineTo(0, H); c.closePath(); c.globalAlpha = 0.1; c.fillStyle = cssVar("--ink"); c.fill(); c.globalAlpha = 1;
     const x = Math.max(1, Math.min(W - 1, X(cur)));
     c.fillStyle = cssVar("--playhead"); c.fillRect(x - 1.5, 0, 3, H);
     cv.setAttribute("aria-valuenow", Math.round(((cur - t0) / (t1 - t0)) * 100));
@@ -67,6 +67,18 @@ function thinCurve(pts, ev, player, cleanup, two) {
   cleanup.push(player.on((t) => { cur = t; draw(); }));
   requestAnimationFrame(draw);
   return cv;
+}
+
+/** A hit: the club felt it, or the path found it in the recording. */
+const hitBy = (sw, data) => sw.v2_ball === "yes" || data.place_from === "ball";
+
+/** A swing without a hit: where the head passes at the bottom, and how well that is known. */
+function passes(data) {
+  if (!data.place) return "";
+  const up = `the head passes about ${f0(data.place[2] / 0.0254)} in above where it started`;
+  if (data.place_from === "video") return up + ", read from the video.";
+  const soon = data.video && data.video.state === "reading" ? " The video is being read: open this page again in a moment for its place." : "";
+  return (data.place_from === "hands" ? up + ", usually right to about 3 in." : "this wasn't a full swing like the ones it was checked on, so its place at the bottom can be 10 in off.") + soon;
 }
 
 /**
@@ -124,7 +136,7 @@ async function makeMedia(o) {
   let cam = "face-on", impactCam = "above";
   const viewBar = h("div", { class: "replay-bar" });
   const hands = h("input", { type: "checkbox" });
-  const handsLbl = h("label", { class: "hands small", hidden: true }, hands, " Hands path (model)");
+  const handsLbl = h("label", { class: "hands small", hidden: true }, hands, " Hands path");
   const addrBox = h("input", { type: "checkbox", checked: lsGet("swinglab_replay_addr") !== "0" });
   const addrLbl = h("label", { class: "hands small", hidden: true }, addrBox, " Address club");
   // another v2 swing with a raw capture, as a grey ghost lined up at impact (same day first)
@@ -149,8 +161,9 @@ async function makeMedia(o) {
   // the simulated shot, seen from behind the ball
   let shot = null, spot = null;
   const canFly = () => !!shot && shot.flight.carry > 0 && isNum(((data || {}).events || {}).impact);
+  const flown = () => (cam === "shot" ? shot : null);       // only there: elsewhere the replay shows what was hit, if anything
   const shotBar = h("div", { class: "impact-bar", hidden: true }, h("button", { type: "button", class: "btn small-btn", onclick: () => replay && replay.hit && replay.hit() }, "Hit it again"),
-    h("span", { class: "muted small" }, "Simulated, in real time. The numbers are further down the page."));
+    h("span", { class: "muted small" }, "Predicted based on swing data, for a real golf ball, in real time. The numbers are further down the page."));
   const paintFine = (t) => {
     const d = Math.round((t - ev.impact) * 2) / 2;
     if (Math.abs(d) <= NEAR) fine.value = d;
@@ -162,6 +175,7 @@ async function makeMedia(o) {
     if (near || v === "shot") { stopGlide(); player.pause(); player.seek(ev.impact); }
     impactBar.hidden = !near || mode !== "3d";
     shotBar.hidden = v !== "shot" || mode !== "3d";
+    if (replay && replay.setShot) replay.setShot(flown());
     if (replay && replay.preset) replay.preset(near ? "impact:" + impactCam : v);
   };
   hands.addEventListener("change", () => replay && replay.setHands && replay.setHands(hands.checked));
@@ -179,12 +193,12 @@ async function makeMedia(o) {
     unmount();
     const me = mounts;                                       // 3D and Simple can be picked again while one is still loading: the last pick counts
     let fell = "", made = null;
-    const given = shot;
+    const given = flown();
     if (kind === "3d") {
       try {
         const { makeReplay3D } = await import("../replay/replay3d.js");
         if (me !== mounts) return;
-        made = await makeReplay3D(data, { events: data.events, t: player.t, ball: o.sw.v2_ball === "yes", spot, shot: given });
+        made = await makeReplay3D(data, { events: data.events, t: player.t, ball: hitBy(o.sw, data), spot, shot: given });
       } catch (e) {
         fell = `3D view unavailable (${e.message}): showing the Simple view.`;
         kind = "simple";
@@ -196,7 +210,7 @@ async function makeMedia(o) {
     }
     if (me !== mounts || cleanup.gone) { if (made && made.dispose) made.dispose(); return; }
     replay = made;
-    if (kind === "3d") { replay.setSpot(spot); if (shot !== given) replay.setShot(shot); }          // changed while it loaded
+    if (kind === "3d") { replay.setSpot(spot); if (flown() !== given) replay.setShot(flown()); }          // changed while it loaded
     repWrap.replaceChildren(replay.el);
     unsub = player.on((t) => { if (mode === "3d") replay.draw(t); paintFine(t); });        // nothing to draw behind the video
     replay.draw(player.t);
@@ -204,7 +218,7 @@ async function makeMedia(o) {
     kindBar.replaceChildren(seg([["3d", "3D"], ["simple", "Simple"]], kind, (v) => { lsSet(REPLAY_KEY, v); view = v; mount(v); }, "Replay drawing"));
     const canImpact = isNum((data.events || {}).impact);     // a detected strike, not the fastest moment
     if ((cam === "impact" && !canImpact) || (cam === "shot" && !canFly())) cam = "face-on";
-    paintCams = () => viewBar.replaceChildren(is3d ? seg([["face-on", "Face-on"], ["down-the-line", "Down the line"], ["top", "Above"], ["impact", "Impact", !canImpact], ...(canFly() ? [["shot", "Shot"]] : [])], cam, setCam, "Camera") : "");
+    paintCams = () => viewBar.replaceChildren(is3d ? seg([["face-on", "Face-on"], ["down-the-line", "Down the line"], ["top", "Above"], ...(data.head_at && canImpact ? [["path", "Path"]] : []), ["impact", "Impact", !canImpact], ...(canFly() ? [["shot", "Shot"]] : [])], cam, setCam, "Camera") : "");
     paintCams();
     impactBar.replaceChildren(
       seg([["above", "From above"], ["face-on", "Face-on"], ["down-the-line", "Behind"]], impactCam, (v) => { impactCam = v; if (replay && replay.preset) replay.preset("impact:" + v); }, "Look at impact from"),
@@ -220,16 +234,23 @@ async function makeMedia(o) {
     const src = c.source === "yours" ? "your settings" : c.source === "typical" ? "standard club; a different length goes in Settings › Clubs" : "assumed: no club recorded";
     // one line, with whatever could mislead always in sight; the rest behind "About this view"
     const about = [
-      "The hands aren't measured, so they move on a model: the arms swinging from the chest, the wrists hinging and releasing. ",
+      data.head_at ? `The club's place is worked out from the sensor too. That drifts by 10 inches or so by the ball, ${hitBy(o.sw, data) ? "so the swing is brought back to where the club was at address, bit by bit from the takeaway on. " : "and that drift is taken out bit by bit from the takeaway on. What gives it away is your hands, which full swings bring to about the same place at the top. "}`
+        : "The hands aren't measured, so they move on a model: the arms swinging from the chest, the wrists hinging and releasing. ",
       c.name ? `${c.name}: ${c.length_in}" long, ${c.loft_deg}° loft, ${c.lie_deg}° lie (${src}). ` : "",
       is3d && data.head && replay.hasHead ? `Head: ${data.head.name}. ` : "",
       ...(is3d && replay.marks && replay.marks.length ? ["In the head, from the CAD: ", ...replay.marks.flatMap((m, i) => [i ? ", " : "",
         h("span", { class: "mark-dot", style: `background:${m.color}` }), ` ${m.what}`]), ". "] : []),
       is3d ? "The line is the clubhead's path, pale where it's slow and red where it's fast. With the whole swing in view the club is drawn larger than it is, so you can see it. At Impact it's life size: the solid line is where the face points, the dashed line is the target line, and the faint heads are 4 ms apart. " : "",
-      is3d && o.sw.v2_ball === "yes" ? "The sensor felt a strike, so a ball is drawn where the face met it, or the tee (the middle, when that isn't known). Where it goes isn't measured. " : "",
+      is3d && hitBy(o.sw, data) ? "The sensor felt a strike, so a ball is drawn where the face met it (the middle, when that isn't known), on a tee when you have set its height. Where it goes isn't measured. " : "",
       is3d ? "The driving range is a model with photographed trees and sky, not your range. Its signs and greens stand at true distances, in yards." : ""];
     caption.replaceChildren(fell ? h("b", null, fell + " ") : "",
-      "The club's rotation is measured, the hands are a model, and the readouts are estimates. ",
+      !data.head_at ? "The club's rotation is measured, the hands are a model, and the readouts are estimates. "
+        : hitBy(o.sw, data) ? "Worked out from the club's sensor, brought back to the ball at impact. The readouts are estimates. "
+        : `Worked out from the club's sensor. The readouts are estimates. With no ball hit it isn't brought back to the start: ${passes(data)} `,
+      data.after ? h("span", null, h("b", null, "The dashed part after the hit is estimated: "), "the hit shakes the gyro. It carries on from the speed and direction measured at the hit, and goes over into your usual follow-through. No number comes from it. ")
+        : data.end_ms != null ? `It ends ${hitBy(o.sw, data) ? "at the hit" : "where something shook the sensor or samples are missing"}: the club can't be followed any further. ` : "",
+      isNum(o.sw.reread_ms) ? `This swing was read again: the club's older software put impact ${f0(Math.abs(o.sw.reread_ms))} ms too ${o.sw.reread_ms > 0 ? "late" : "early"}. ` : "",
+      o.sw.reread_from ? "This swing was read again: the club's older software took the shaking after the hit for the swing and gave no numbers. " : "",
       data.align && data.align.source === "cad" ? `Sensor direction taken from the ${data.align.head} head's CAD, not calibrated: face, path and loft can be a few degrees off. ` : "",
       data.align && data.align.warning ? h("b", null, `Alignment ${data.align.warning}. `) : "",
       data.missing ? h("b", null, data.missing + " ") : "",
@@ -308,7 +329,7 @@ async function makeMedia(o) {
   /** A new shot (another strike spot): the replay flies this one from now on. */
   function setShot(x) {
     shot = x;
-    if (replay && replay.setShot) replay.setShot(x);
+    if (replay && replay.setShot) replay.setShot(flown());
     if (canFly() !== !!viewBar.querySelector("[data-v=shot]")) { if (cam === "shot") setCam("face-on"); paintCams(); }
   }
   function setSpot(p) { spot = p; if (replay && replay.setSpot) replay.setSpot(p); }

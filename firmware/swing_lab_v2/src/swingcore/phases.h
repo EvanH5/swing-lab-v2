@@ -58,6 +58,7 @@ struct PhaseInput {
   const GyroSamples *s;    // n samples
   // v1 tempo events, ms on the same clock as t_us / 1000
   uint32_t v1_start_ms, v1_top_ms, v1_peak_ms;
+  uint32_t hit = 0;        // index of the first sample of a strike: the swing's peak is looked for before it (0 = none)
   Vec3 shaft;              // shaft direction in sensor axes (unit, toward the grip); 0 = unknown
 };
 

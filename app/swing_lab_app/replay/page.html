@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>3D replay</title>
+<style>
+/* page.css */
+</style>
+</head>
+<body>
+<main id="stage"><p id="says">Setting up the replay…</p></main>
+<section id="controls" hidden>
+  <div id="line"><button id="play" type="button" aria-label="Play"></button><div id="track"><input id="at" type="range" aria-label="Moment in the swing"><div id="marks"></div></div></div>
+  <div id="cams" role="group" aria-label="Look from"></div>
+  <div id="near" role="group" aria-label="Look at impact from" hidden></div>
+  <div id="shot" hidden></div>
+  <div id="speeds" role="group" aria-label="Speed"></div>
+  <div id="more"><button id="other" type="button">Compare with another swing</button></div>
+  <p id="note"></p>
+</section>
+<script src="both.js"></script>
+<script src="replay.js"></script>
+</body>
+</html>

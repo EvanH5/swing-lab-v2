@@ -1,13 +1,13 @@
 // A v2 swing hitting a digital ball: the board's numbers at impact -> ballflight.js -> carry, side and shape, with a ±.
 //
 // The printed head weighs 82 g against a real iron's 268 g, so it is swung faster; realSpeed() takes that back out before the
-// ball is hit. Even so it's a rough guess until a head of a real weight is swung (user, 2026-12-22), and the page keeps it
-// folded away. A foam ball's flight isn't worked out at all: those hits are for the contact (ui/contactcard.js).
+// ball is hit. Nothing has checked it yet, and it can't be until a head of a real weight is swung. The page calls it "predicted
+// based on swing data" (user, 2026-12-30) and shows its ±. A foam or plastic ball's flight isn't worked out at all: those hits are for the contact (ui/contactcard.js).
 //
 // Where on the face the ball is met comes from the server (swinglab/strike.py: how the hit twisted the head) or from the
 // player; without either it is the middle.
 import { isNum } from "../core/fmt.js";
-import { rangeOf } from "../ui/v2.js";
+import { rangeOf } from "../core/rangeof.js";
 import { fly, impact } from "./ballflight.js";
 
 // typical head weights, kg
@@ -19,6 +19,9 @@ const PRINTED = { mass: 0.082 };          // the printed v2.2 head B with everyt
 // tried, so the ± runs from 0.18 to 0.34.
 const EFFORT = 0.26, EFFORT_PM = 0.08, SHAFT = 0.112;
 const MODEL_PCT = 13;    // the model itself: against averages it wasn't fitted to, 7 % off at worst for tour players, 13 % for amateurs
+// deg: the ± of the swing path and of the angle of descent (at a hit, without one), as the page shows them: twice the errors in swinglab/swingpath.py, from video (the test compares them)
+const PATH_PM = 4, ATTACK_PM = [7, 4];
+const WILD = { face: 45, path: 45, attack: 30 };          // deg: past these the board lost the club, and there's no shot to work out
 const key = (c) => String(c || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 const kindOf = (c) => (/driver|wood|hybrid/.test(key(c)) ? "wood" : "iron");
 const knownHead = (c) => key(c) in HEADS;
@@ -35,6 +38,7 @@ const realSpeed = (speed, mass, power = EFFORT) => speed * ((PRINTED.mass + SHAF
 function clubAtImpact(sw) {
   if (key(sw.club) === "putter" || sw.v2_motion || !Object.values(NEEDS).every((k) => isNum(sw[k])) || !(sw.v2_speed_c_mps > 0)) return null;
   const c = Object.fromEntries(Object.entries(NEEDS).map(([k, f]) => [k, sw[f]]));
+  if (Object.entries(WILD).some(([k, most]) => Math.abs(c[k]) > most)) return null;
   c.face = -c.face;                      // the board: + = closed (left, right-hander)
   return { ...c, kind: kindOf(sw.club), mass: headMass(sw.club), toe: 0, high: 0 };
 }
@@ -57,8 +61,10 @@ function simulate(sw, opts = {}) {
     side += Math.max(Math.abs(a.flight.side - flight.side), Math.abs(b.flight.side - flight.side)) ** 2;
   };
   for (const k of Object.keys(NEEDS)) {
-    const r = rangeOf(RANGE[k], sw, sw[NEEDS[k]]);
+    let r = rangeOf(RANGE[k], sw, sw[NEEDS[k]]);
     if (r == null) { known = false; break; }
+    if (k === "path") r = Math.max(r, PATH_PM);
+    if (k === "attack") r = Math.max(r, ATTACK_PM[sw.v2_ball === "yes" ? 0 : 1]);
     off(hit({ ...club, [k]: club[k] + r }, 1), hit({ ...club, [k]: club[k] - r }, 1));
   }
   if (known && printed) off(hit(club, 1, EFFORT - EFFORT_PM), hit(club, 1, EFFORT + EFFORT_PM));
@@ -66,4 +72,4 @@ function simulate(sw, opts = {}) {
   return { club: { ...club, speed: slow(club.speed), swung: club.speed }, ball, flight, range: known ? { carry: Math.sqrt(carry), side: Math.sqrt(side) } : null };
 }
 
-export { PRINTED, clubAtImpact, headMass, isPrinted, knownHead, realSpeed, simulate };
+export { ATTACK_PM, PATH_PM, PRINTED, clubAtImpact, headMass, isPrinted, knownHead, realSpeed, simulate };

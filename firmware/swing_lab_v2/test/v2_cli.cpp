@@ -15,6 +15,8 @@
 // --board-align: --cal goes through the board's own steps (aligncal: face down, two rolls, the stored
 // 64 bytes) instead of alignFromCal; needs --head.
 // --cad: as the board does it: the head is found from --sensor-to-face, its CAD directions stand in.
+// --axes sx,sy,sz,fx,fy,fz: the club's stored alignment, as a report gives it (v2_align_shaft / _face): replays a real swing.
+// --contact-lean deg: the shaft's lean at contact on swings without a strike (the board: 4.4; default 0, the simulator's).
 // --no-align: no club alignment (the bench before G2), even with --cal.
 // Prints one JSON object per swing. Built with SC_REAL=float (what the board runs).
 #include <cstdio>
@@ -128,6 +130,8 @@ static ClubAxes boardAlign(const std::vector<V2Row> &c, const V2Scales &s, const
 
 int main(int argc, char **argv) {
   const char *cal = nullptr;
+  double axes[6] = {0, 0, 0, 0, 0, 0};
+  bool have_axes = false;
   ClubSettings set;
   double xoff[3] = {0, 0, 0}, xsc[3] = {1, 1, 1}, trigger = TRIGGER_DPS;
   bool report = false, capture = false, noalign = false, cad = false, board_align = false;
@@ -147,11 +151,14 @@ int main(int argc, char **argv) {
       for (uint8_t k = 0; k < HEAD_COUNT; k++) if (!strcmp(argv[i], HEADS[k].name)) head = &HEADS[k];
       if (!head) { fprintf(stderr, "unknown head %s\n", argv[i]); return 2; }
     }
+    else if (!strcmp(argv[i], "--axes") && i + 1 < argc)
+      have_axes = sscanf(argv[++i], "%lf,%lf,%lf,%lf,%lf,%lf", axes, axes + 1, axes + 2, axes + 3, axes + 4, axes + 5) == 6;
     else if (!strcmp(argv[i], "--chunks") && i + 1 < argc) chunks = argv[++i];
     else if (!strcmp(argv[i], "--xl-offset") && i + 1 < argc) sscanf(argv[++i], "%lf,%lf,%lf", xoff, xoff + 1, xoff + 2);
     else if (!strcmp(argv[i], "--xl-scale") && i + 1 < argc) sscanf(argv[++i], "%lf,%lf,%lf", xsc, xsc + 1, xsc + 2);
     else if (!strcmp(argv[i], "--trigger") && i + 1 < argc) trigger = atof(argv[++i]);
     else if (!strcmp(argv[i], "--grip-to-face") && i + 1 < argc) set.grip_to_face_m = (real)atof(argv[++i]);
+    else if (!strcmp(argv[i], "--contact-lean") && i + 1 < argc) set.contact_lean_deg = (real)atof(argv[++i]);
     else if (!strcmp(argv[i], "--grip-speed") && i + 1 < argc) set.grip_speed_mps = (real)atof(argv[++i]);
     else if (!strcmp(argv[i], "--sensor-to-face") && i + 1 < argc) {
       double x, y, z;
@@ -172,6 +179,15 @@ int main(int argc, char **argv) {
     V2Scales cs = scales();
     if (!loadV2(cal, c, cs)) { fprintf(stderr, "cannot read %s\n", cal); return 2; }
     ax = board_align && head ? boardAlign(c, cs, *head) : alignFromCal(c.data(), (uint32_t)c.size(), cs, head);
+  }
+  if (have_axes && !noalign) {
+    ax = axesFromCad(head);
+    ax.shaft = unit(v3((real)axes[0], (real)axes[1], (real)axes[2]));
+    ax.face = unit(v3((real)axes[3], (real)axes[4], (real)axes[5]));
+    ax.toe = unit(cross(ax.face, ax.shaft));
+    ax.source = ALIGN_CAL;
+    ax.ok = true;
+    if (head) ax.cad_deg = cadAngleDeg(ax, *head);
   }
   if (report) {
     printf("# swing_lab_v2 (host replay of the USB report)\n# WHO_AM_I=0x73\n# sensor: ok\n");
@@ -249,6 +265,8 @@ int main(int argc, char **argv) {
       uint32_t t0 = rd.row(0).t_us;
       auto T = [&](int32_t i) { return i < 0 ? -1.0 : (rd.row((uint32_t)i).t_us - t0) / 1000.0; };
       printf(",\"v1\":[%u,%u,%u]", r.v1_start_ms, r.v1_top_ms, r.v1_peak_ms);
+      printf(",\"tempo_uncertain\":%s", r.tempo_uncertain ? "true" : "false");
+      printf(",\"head_times\":%s,\"head_turning\":%.1f,\"head_miss_m\":%.2f", r.head_times ? "true" : "false", (double)r.head_turning, (double)r.head_miss_m);
       printf(",\"t\":{\"takeaway\":%.2f,\"top_valley\":%.2f,\"top_reversal\":%.2f,\"rate_peak\":%.2f,\"impact\":%.2f,\"finish\":%.2f}",
              T(p.takeaway), T(p.top_valley), T(p.top_reversal), T(p.impact), (double)r.impact_ms, T(p.finish));
       num("ratio_rev", p.ratio_rev);

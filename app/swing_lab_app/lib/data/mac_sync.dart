@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'clips.dart';
 import 'swing_store.dart';
 
 class MacReply {
@@ -30,6 +31,9 @@ class MacReply {
 abstract class MacApi {
   /// GET or (with [body]) POST a path of the phone link, with this phone's token.
   Future<MacReply> call(String path, {List<int>? body, String contentType = 'application/json'});
+
+  /// POST a file, read as it goes out (a video doesn't fit in memory twice).
+  Future<MacReply> send(String path, File file, {String contentType = 'video/quicktime'});
 }
 
 /// The pairing with one Mac: its address, the token, and the Mac's local CA (PEM).
@@ -122,6 +126,26 @@ class HttpMacApi implements MacApi {
       req.contentLength = body.length;
       req.add(body);
     }
+    return _reply(req);
+  }
+
+  @override
+  Future<MacReply> send(String path, File file, {String contentType = 'video/quicktime'}) async {
+    final req = await _http.postUrl(base.resolve(path));
+    if (token != null) req.headers.set('X-Phone-Token', token!);
+    req.headers.contentType = ContentType.parse(contentType);
+    req.contentLength = await file.length();
+    try {
+      // a Mac that went to sleep takes nothing more: give up below 100 kB a second
+      await req.addStream(file.openRead()).timeout(Duration(seconds: 30 + req.contentLength ~/ 100000));
+    } catch (e) {
+      req.abort();
+      rethrow;
+    }
+    return _reply(req);
+  }
+
+  Future<MacReply> _reply(HttpClientRequest req) async {
     final res = await req.close().timeout(const Duration(seconds: 60));
     final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 60));
     Map<String, dynamic> j;
@@ -189,6 +213,7 @@ Map<String, dynamic> commitItem(SwingEntry e) => {
   'club': e.club,
   'time_ms': e.time?.millisecondsSinceEpoch,
   'time_source': e.timeSource,
+  'tee_in': ?e.teeIn, // (for swings shared as files; the Mac link has [MacSync.sendTees])
   'status': e.statusBootId == null || e.statusUptimeMs == null || e.statusReadAt == null
       ? null
       : {
@@ -209,7 +234,13 @@ class MacSync extends ChangeNotifier {
   /// Swings per commit (the Mac takes up to 2000; a day of practice is ~100).
   final int batchSize;
 
-  MacSync({required this.store, required this.api, this.batchSize = 500});
+  /// What a swing belongs to (a Lab test's name): each has a session of its own on the Mac, with this in its notes.
+  final String? Function(SwingEntry e)? groupOf;
+
+  /// The videos: where the Mac saw the hit in one, its mark goes there.
+  final ClipStore? clips;
+
+  MacSync({required this.store, required this.api, this.batchSize = 500, this.groupOf, this.clips});
 
   Future<void>? _running;
 
@@ -281,22 +312,29 @@ class MacSync extends ChangeNotifier {
     final (offset, rtt) = await measureOffset(a);
     var sent = 0, already = 0, refused = 0;
     final sessions = <String>[];
-    for (var i = 0; i < todo.length; i += batchSize) {
-      final r = await _batch(
-        a,
-        todo.sublist(i, i + batchSize > todo.length ? todo.length : i + batchSize),
-        offset,
-        rtt,
-      );
-      sent += r.sent;
-      already += r.already;
-      refused += r.refused;
-      sessions.addAll(r.sessions.where((s) => !sessions.contains(s)));
+    final groups = <String?, List<SwingEntry>>{};
+    for (final e in todo) {
+      (groups[groupOf?.call(e)] ??= []).add(e);
+    }
+    for (final MapEntry(key: group, value: some) in groups.entries) {
+      for (var i = 0; i < some.length; i += batchSize) {
+        final r = await _batch(
+          a,
+          some.sublist(i, i + batchSize > some.length ? some.length : i + batchSize),
+          offset,
+          rtt,
+          group,
+        );
+        sent += r.sent;
+        already += r.already;
+        refused += r.refused;
+        sessions.addAll(r.sessions.where((s) => !sessions.contains(s)));
+      }
     }
     return SyncResult(sent, already, sessions, refused: refused);
   }
 
-  Future<SyncResult> _batch(MacApi a, List<SwingEntry> todo, double offset, double rtt) async {
+  Future<SyncResult> _batch(MacApi a, List<SwingEntry> todo, double offset, double rtt, String? group) async {
     // what the Mac already has (a swing sent before whose answer never arrived, or fetched by the Mac itself)
     var already = 0, refused = 0;
     final k = await _post(a, 'api/phone/swings/known', {
@@ -329,6 +367,7 @@ class MacSync extends ChangeNotifier {
     final body = <String, Object>{
       'offset_ms': offset,
       'rtt_ms': rtt,
+      'test': ?group,
       'swings': [for (final e in rest) commitItem(e)],
     };
     var r = await a.call('api/phone/swings/commit', body: utf8.encode(jsonEncode(body)));
@@ -367,6 +406,74 @@ class MacSync extends ChangeNotifier {
     await store.save();
     return SyncResult(sent, already, List<String>.from((r.json['sessions'] as List?) ?? const []), refused: refused);
   }
+
+  bool _tees = false;
+
+  /// The tee heights set or changed since the Mac last got them, of the swings it has. Quietly: what doesn't get through stays
+  /// due (a Mac with an older Swing Lab has no place for them).
+  Future<void> sendTees() async {
+    final due = store.teesDue, a = due.isEmpty || _tees ? null : api();
+    if (a == null) return;
+    _tees = true;
+    try {
+      final sent = {for (final e in due) e.sha256: e.teeIn};
+      final r = await a.call('api/phone/tees', body: utf8.encode(jsonEncode({'tees': sent})));
+      if (!r.ok || r.json['saved'] is! List) return;
+      final there = Set<String>.from(r.json['saved'] as List);
+      for (final e in due) {
+        if (there.contains(e.sha256) && e.teeIn == sent[e.sha256]) e.teeDue = false; // not one changed in the meantime
+      }
+      await store.save();
+    } catch (_) {
+      // next time
+    } finally {
+      _tees = false;
+      if (a is HttpMacApi) a.close();
+    }
+  }
+
+  /// Asks the Mac what the videos say of these swings' paths (null: the newest [_most] it has), and keeps it with them. Quietly: an
+  /// older Swing Lab doesn't know the question. True: it is still reading one, so ask again.
+  Future<bool> askPaths([List<SwingEntry>? some]) async {
+    final there = (some ?? store.swings)
+        .where((e) => e.mac != null && e.deletedAt == null && e.sha256.isNotEmpty)
+        .toList();
+    final ask = there.length > _most ? there.sublist(there.length - _most) : there;
+    final a = ask.isEmpty ? null : api();
+    if (a == null) return false;
+    bool reading() => ask.any((e) => e.videoPath?.state == 'reading');
+    try {
+      final r = await a.call(
+        'api/phone/paths',
+        body: utf8.encode(
+          jsonEncode({
+            'sha256': [for (final e in ask) e.sha256],
+          }),
+        ),
+      );
+      final got = r.json['paths'];
+      if (!r.ok || got is! Map) return reading();
+      var changed = false, moved = false;
+      for (final e in ask) {
+        final said = got[e.sha256];
+        if (said is! Map) continue; // the Mac no longer has this swing: what it said stands
+        if (clips?.seen(e.sha256, said) ?? false) moved = true;
+        final v = videoPathOf(said);
+        if (v == e.videoPath) continue;
+        e.videoPath = v;
+        changed = true;
+      }
+      if (changed) await store.save();
+      if (moved) await clips!.save();
+      return reading();
+    } catch (_) {
+      return reading(); // next time
+    } finally {
+      if (a is HttpMacApi) a.close();
+    }
+  }
+
+  static const _most = 200; // the Mac takes no more at once (web/swinglab/pathvideo.py MOST)
 
   /// Uploads one record. False: it can't be sent, for good: the Mac refused it (422: its own checks failed),
   /// or its file on this phone is missing or changed; the entry is marked and the others go on. Anything else
@@ -409,12 +516,116 @@ class MacSync extends ChangeNotifier {
   }
 }
 
+/// The videos of swings the Mac has, to where it keeps a swing's videos (POST /api/phone/upload, the phone camera page's way;
+/// without a frame log the Mac takes it as a dropped slow-motion clip). One at a time, each marked when it is there.
+class ClipSync extends ChangeNotifier {
+  final SwingStore store;
+  final ClipStore clips;
+  final MacApi? Function() api;
+  ClipSync({required this.store, required this.clips, required this.api});
+
+  bool busy = false;
+  String message = '';
+  final _failed = <Clip>{}; // didn't get through: the others first
+
+  /// Videos that can go: their swing is on the Mac, they aren't.
+  List<(Clip, MacPlace)> get unsent {
+    final where = {
+      for (final e in store.swings)
+        if (e.mac != null && e.deletedAt == null && clipKey(e) != null) clipKey(e)!: e.mac!,
+    };
+    return [
+      for (final c in clips.all.reversed)
+        if (c.mac == null && c.macError == null && where[c.swing] != null) (c, where[c.swing]!),
+    ];
+  }
+
+  /// Sends them; [wanted] is asked before each. Errors only change [message]. Returns how many went.
+  Future<int> send({bool Function()? wanted}) async {
+    if (busy) return 0;
+    final a = unsent.isEmpty ? null : api();
+    if (a == null) return 0;
+    busy = true;
+    var sent = 0, refused = 0, inARow = 0;
+    Object? trouble;
+    try {
+      final all = unsent;
+      final todo = [...all.where((x) => !_failed.contains(x.$1)), ...all.where((x) => _failed.contains(x.$1))];
+      for (final (i, (c, p)) in todo.indexed) {
+        if (wanted != null && !wanted()) break;
+        message = 'Sending video ${i + 1} of ${todo.length} to the Mac…';
+        notifyListeners();
+        final f = File(clips.path(c));
+        if (!await f.exists()) continue;
+        final q = Uri(
+          queryParameters: {
+            'session': p.session,
+            'swing': '${p.swing}',
+            'ext': 'mov',
+            'camera': 'Swing Lab app',
+            'fps': '240',
+          },
+        ).query;
+        final MacReply r;
+        try {
+          r = await a.send('api/phone/upload?$q', f);
+        } catch (e) {
+          // a Mac that won't have one video hangs up on it: the next may go. Twice in a row is the connection.
+          trouble = e;
+          _failed.add(c);
+          if (++inARow == 2) break;
+          continue;
+        }
+        inARow = 0;
+        if (r.code == 400) {
+          c.macError = r.error;
+          refused++;
+        } else if (!r.ok || r.json['video'] is! String) {
+          throw MacSyncException(r.code == 401 ? 'the Mac no longer knows this phone: pair again' : r.error);
+        } else {
+          c.mac = r.json['video'] as String;
+          sent++;
+        }
+        await clips.save();
+      }
+      message = [
+        if (sent > 0) '$sent video${sent == 1 ? '' : 's'} sent.',
+        if (refused > 0) '$refused the Mac can\'t save.',
+        if (trouble != null) 'Videos not sent: $trouble',
+      ].join(' ');
+    } catch (e) {
+      message = 'Videos not sent: $e';
+    } finally {
+      if (a is HttpMacApi) a.close();
+      busy = false;
+      notifyListeners();
+    }
+    return sent;
+  }
+
+  /// Videos the Mac refused get another try. Returns how many.
+  Future<int> retryRefused() async {
+    final again = clips.all.where((c) => c.macError != null).toList();
+    for (final c in again) {
+      c.macError = null;
+    }
+    if (again.isNotEmpty) await clips.save();
+    return again.length;
+  }
+}
+
 /// The AirDrop / Files fallback: the unsent records plus a manifest with what the phone link's commit would
 /// carry (club, times, the club's Status), for Swing Lab's Lab › Import (web/phonesync.py MANIFEST_KIND).
-/// [swings]: these instead of the unsent ones (one practice day). Returns the file paths to share (empty: none).
-Future<List<String>> shareBundle(SwingStore store, String phone, {DateTime? now, List<SwingEntry>? swings}) async {
+/// [swings]: these instead of the unsent ones (one practice day). [sheet]: a test day (lab_sync.dart). Returns the file paths to share (empty: none).
+Future<List<String>> shareBundle(
+  SwingStore store,
+  String phone, {
+  DateTime? now,
+  List<SwingEntry>? swings,
+  Map<String, dynamic>? sheet,
+}) async {
   final todo = swings ?? store.unsent;
-  if (todo.isEmpty) return const [];
+  if (todo.isEmpty && sheet == null) return const [];
   final dir = Directory('${store.dir.path}/share');
   if (await dir.exists()) await dir.delete(recursive: true);
   await dir.create(recursive: true);
@@ -430,5 +641,7 @@ Future<List<String>> shareBundle(SwingStore store, String phone, {DateTime? now,
     }),
     flush: true,
   );
-  return [for (final e in todo) '${store.dir.path}/${e.file}', manifest.path];
+  final tests = sheet == null ? null : File('${dir.path}/swing_lab_tests_$stamp.json');
+  await tests?.writeAsString(jsonEncode(sheet), flush: true);
+  return [for (final e in todo) '${store.dir.path}/${e.file}', manifest.path, ?tests?.path];
 }

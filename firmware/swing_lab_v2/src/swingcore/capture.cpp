@@ -26,6 +26,33 @@ void SwingCapture::begin(PackedRow *buf, uint32_t capacity, const CaptureConfig 
   last_i_ = 0xFFFFFFFFUL;
   last_t_ = 0;
   tempo_.status = TEMPO_BUFFER_SHORT;
+  for (int i = 0; i < 3; i++) { h_prev_[i] = 0; step_[i] = 0; }
+  step_bins_ = 0;
+  jolt_n_ = step_left_ = 0;
+}
+
+void SwingCapture::lookForJolt(const V2Row &r, bool whole) {
+  const real lim = (whole ? STRIKE_STEP_G : STRIKE_JUMP_GAP_G) / (V2_HG_MG_PER_LSB / 1000);
+  real d2 = 0, along = 0, dv[3];
+  for (int i = 0; i < 3; i++) {
+    real d = (real)r.h[i] - (real)h_prev_[i];
+    d2 += d * d;
+    along += d * step_[i];
+    dv[i] = d;
+    h_prev_[i] = r.h[i];
+  }
+  const bool step = d2 > lim * lim;
+  if (step_left_) {
+    step_left_--;
+    if (step && along < 0) {                    // there and back
+      step_left_ = 0;
+      if (jolt_n_ < JOLTS_MAX && (!jolt_n_ || step_bins_ > jolt_bins_[jolt_n_ - 1] + 10)) jolt_bins_[jolt_n_++] = step_bins_;
+    }
+  } else if (step && det_.swinging() && (r.t_us - t0_) / 1000 - det_.peakMs() <= STRIKE_PEAK_MS) {
+    step_left_ = STRIKE_BACK_ROWS;
+    for (int i = 0; i < 3; i++) step_[i] = dv[i];
+    step_bins_ = det_.binsTotal();
+  }
 }
 
 CaptureState SwingCapture::push(const V2Row &r) {
@@ -58,6 +85,7 @@ CaptureState SwingCapture::push(const V2Row &r) {
   pushed_++;
   t_last_ = r.t_us;
   int32_t g[3] = {r.g[0], r.g[1], r.g[2]};
+  if (pushed_ > 1) lookForJolt(r, d < (uint32_t)(1.5e6f / cfg_.odr_hz));
   bool done = det_.step(g, r.t_us - t0_);
   if (state_ == CAP_ARMED && det_.swinging()) state_ = CAP_SWINGING;
   if (done) finish();
@@ -75,7 +103,11 @@ void SwingCapture::finish() {
   state_ = CAP_DONE;
   static uint16_t prof[RING_LEN];
   det_.copyProfile(prof);
-  tempo_ = analyzeTempo(prof, det_.size(), true);
+  tempo_.status = TEMPO_NO_TOP;
+  const uint32_t first_bin = det_.binsTotal() - det_.size();
+  for (uint8_t i = 0; i < jolt_n_ && tempo_.status != TEMPO_OK; i++)
+    if (jolt_bins_[i] > first_bin) tempo_ = analyzeTempo(prof, (uint16_t)(jolt_bins_[i] - first_bin), true);
+  if (tempo_.status != TEMPO_OK) tempo_ = analyzeTempo(prof, det_.size(), true);
   uint32_t off_ms = (det_.binsTotal() - det_.size()) * BIN_MS;
   peak_us_ = t0_ + (off_ms + BIN_MS * (uint32_t)tempo_.peak) * 1000;
   take_us_ = tempo_.status == TEMPO_OK ? t0_ + (off_ms + BIN_MS * (uint32_t)tempo_.start) * 1000 : 0;

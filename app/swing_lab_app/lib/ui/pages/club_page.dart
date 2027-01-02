@@ -51,12 +51,12 @@ class ClubPage extends StatelessWidget {
         },
       };
       final problems = [
-        if (st?.sensorError ?? false) 'sensor error',
-        if (st?.flashError ?? false) 'flash error',
-        if (st?.storeFull ?? false) 'flash full: unsent swings at risk',
-        if ((st?.dropped ?? 0) > 0) '${st!.dropped} unsent swing(s) were overwritten',
-        if ((st?.lost ?? 0) > 0) '${st!.lost} swing(s) lost to a power cut',
-        if (st?.batteryFault ?? false) 'battery reading fault (check the battery wiring)',
+        if (st?.sensorError ?? false) 'a fault in its sensor',
+        if (st?.flashError ?? false) 'a fault in its memory',
+        if (st?.storeFull ?? false) 'its memory is full, so unsent swings may be overwritten',
+        if ((st?.dropped ?? 0) > 0) st!.dropped == 1 ? '1 unsent swing was overwritten' : '${st.dropped} unsent swings were overwritten',
+        if ((st?.lost ?? 0) > 0) st!.lost == 1 ? '1 swing was lost to a power cut' : '${st.lost} swings were lost to a power cut',
+        if (st?.batteryFault ?? false) 'its battery reading is wrong (check the battery wiring)',
       ];
       return PageList(
         children: [

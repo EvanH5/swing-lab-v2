@@ -10,6 +10,7 @@ import '../shell.dart';
 import '../tokens.dart';
 import '../widgets.dart';
 import 'day_page.dart';
+import 'videos_page.dart';
 
 class SwingsPage extends StatefulWidget {
   final AppModel model;
@@ -34,7 +35,13 @@ class _SwingsPageState extends State<SwingsPage> {
       return PageList(
         children: [
           if (all.isEmpty)
-            const PageHead('Swings', lede: 'No swings on this phone yet. Connect the club on Today, then swing.')
+            PageHead(
+              'Swings',
+              lede: 'No swings on this phone yet. Connect the club on Today, then swing.',
+              child: widget.model.filmer == null && widget.model.clips.all.isEmpty
+                  ? null
+                  : SLButton('Videos', onPressed: () => openVideos(context, widget.model)),
+            )
           else
             PageHead(
               'Swings',
@@ -50,6 +57,10 @@ class _SwingsPageState extends State<SwingsPage> {
                   PracticeCalendar(days: days, onOpen: open),
                   const SizedBox(height: 10),
                   Text('A bigger dot is more swings, a brighter one more of them on goal.', style: t.onGreen.quiet(14)),
+                  if (widget.model.filmer != null || widget.model.clips.all.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    SLButton('Videos', onPressed: () => openVideos(context, widget.model)),
+                  ],
                 ],
               ),
             ),

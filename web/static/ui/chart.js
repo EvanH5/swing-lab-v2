@@ -19,7 +19,7 @@ function rateAt(pts, t) {
   if (!pts.length) return null;
   let lo = 0, hi = pts.length - 1;
   if (t <= pts[0][0]) return pts[0][1];
-  if (t >= pts[hi][0]) return pts[hi][1];
+  if (t >= pts[hi][0]) return pts.until != null && t > pts[hi][0] + 0.5 ? null : pts[hi][1];
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] <= t) lo = m; else hi = m; }
   const [t0, v0] = pts[lo], [t1, v1] = pts[hi];
   if (t1 - t0 > 20) return null;   // serial drop-out gap

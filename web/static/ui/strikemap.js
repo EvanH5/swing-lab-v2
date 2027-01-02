@@ -1,4 +1,4 @@
-// The clubface seen from the front, and a day's hits on it: where each foam ball or rubber tee was met, felt by the gyro
+// The clubface seen from the front, and a day's hits on it: where each foam ball or rubber tee was met, felt by the club
 // (GET /api/strike/<session>, swinglab/strike.py) or marked by the player. Pressing one opens its swing.
 import { api } from "../core/api.js";
 import { h, s } from "../core/dom.js";
@@ -30,18 +30,19 @@ const offMiddle = (mm) => (mm <= SOLID ? "Solid: close to the middle" : mm <= 2 
 async function strikeMap(sw) {
   const v2 = sw.filter(isV2), by = {};
   await Promise.all([...new Set(v2.map((x) => x.session))].map(async (n) => { by[n] = (await api(`/api/strike/${encodeURIComponent(n)}`)).swings || {}; }));
+  const jolt = (r) => r.method === "jolt" && r.available && !r.video;         // the club's own estimate; the player's mark is on the swing's page
   const all = v2.map((x, i) => ({ x, n: i + 1, r: by[x.session][x.swing] })).filter((e) => e.r && e.r.hit === "yes");
-  const hits = all.map((e) => ({ ...e, at: e.r.mark || (e.r.available ? e.r : null) })).filter((e) => e.at);
+  const hits = all.map((e) => ({ ...e, at: e.r.video || !jolt(e.r) ? e.r.mark || e.r.video || (e.r.available ? e.r : null) : e.r })).filter((e) => e.at);
   if (!hits.length) return null;
   const mid = { toe: mean(hits.map((e) => e.at.toe)), high: mean(hits.map((e) => e.at.high)) };
   const off = hits.map((e) => Math.hypot(e.at.toe - mid.toe, e.at.high - mid.high)).sort((a, b) => a - b);
-  const tees = hits.filter((e) => e.r.what === "tee").length, balls = hits.filter((e) => e.r.what === "foam").length, unsure = hits.length - tees - balls, lost = all.length - hits.length, solid = hits.filter((e) => Math.hypot(e.at.toe, e.at.high) <= SOLID).length, r = (hits.find((e) => !e.r.mark) || hits[0]).r;
+  const tees = hits.filter((e) => e.r.what === "tee").length, balls = hits.filter((e) => e.r.what === "foam").length, unsure = hits.filter((e) => !e.r.what && e.r.method !== "jolt").length, lost = all.length - hits.length, solid = hits.filter((e) => Math.hypot(e.at.toe, e.at.high) <= SOLID).length, jolts = hits.filter((e) => jolt(e.r)), shaky = jolts.filter((e) => e.r.sure === false).length, twist = hits.filter((e) => !e.r.mark && !e.r.video && !jolt(e.r)), r = (twist[0] || hits[0]).r, seen = hits.filter((e) => !e.r.mark && e.r.video), felt = twist.length > 0 || (!seen.length && !jolts.length);
   const turns = hits.filter((e) => e.r.what === "foam" && isNum(e.r.opened)), openBy = (k) => { const v = mean(turns.map((e) => e.r[k])); return `${f1(Math.abs(v))}° ${v > 0 ? "open" : "closed"}`; };
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const g = faceArt({ role: "group", "aria-label": `Where on the face: ${count(hits.length, "hit")}, on average ${spotWords(mid)}` });
   for (const e of hits) {
-    const link = s("a", { href: swingHref(e.x), class: "strike" + (e.r.what === "tee" ? " tee" : ""), "aria-label": `${dayName(e.x)}: ${spotWords(e.at)}` },
-      s("title", {}, `${dayName(e.x)}${e.r.what ? `, ${e.r.what === "tee" ? "rubber tee" : "ball"}` : ""}: ${spotWords(e.at)}${e.r.mark ? " (your mark)" : ""}`),
+    const link = s("a", { href: swingHref(e.x.session, e.x.swing), class: "strike" + (e.r.what === "tee" ? " tee" : "") + (jolt(e.r) && e.r.sure === false ? " shaky" : ""), "aria-label": `${dayName(e.x)}: ${spotWords(e.at)}` },
+      s("title", {}, `${dayName(e.x)}${e.r.what ? `, ${e.r.what === "tee" ? "rubber tee" : "ball"}` : ""}: ${spotWords(e.at)}${jolt(e.r) ? (e.r.sure === false ? " (less sure)" : "") : e.r.mark ? " (your mark)" : ""}`),
       s("circle", { cx: -e.at.toe, cy: -e.at.high, r: 2.6 }));
     g.append(link);
   }
@@ -49,8 +50,10 @@ async function strikeMap(sw) {
     h("h2", { class: "band-title" }, "Where you hit it"),
     h("p", { class: "strike-say" }, hits.length > 2 ? `On average ${spotWords(mid) === "middle" ? "in the middle" : spotWords(mid)}, and two of three within ${f0(off[Math.ceil(off.length * 2 / 3) - 1])} mm of that.` : `${count(hits.length, "hit")} so far. Three or more show a pattern.`),
     h("p", { class: "strike-solid" }, `${solid} of ${hits.length} solid: within ${SOLID} mm of the middle.${turns.length > 2 ? ` The ball turned the face ${openBy("opened")} on average; hits in the middle would give ${openBy("opened_middle")}.` : ""}`),
-    h("p", { class: "muted" }, `By how heavy each hit felt: ${[balls ? `${count(balls, "ball")} (filled)` : "", tees ? `${count(tees, "tee")} (rings)` : "", unsure ? `${unsure} that could be either` : ""].filter(Boolean).join(", ")}.${lost ? ` ${count(lost, "more hit")} couldn't be placed.` : ""}`),
-    h("p", { class: "muted" }, `Worked out from how each hit twisted the head, good to about ${f0(Math.max(r.pm ? r.pm.toe : 9, r.pm ? r.pm.high : 9))} mm ${r.checked ? "on the hits you marked." : "in simulated hits. No real hit has checked it yet."}`))));
+    !(tees + balls + unsure) ? (lost ? h("p", { class: "muted" }, `${count(lost, "more hit")} couldn't be placed.`) : null) : h("p", { class: "muted" }, `By how heavy each hit felt: ${[balls ? `${count(balls, "ball")} (filled)` : "", tees ? `${count(tees, "tee")} (rings)` : "", unsure ? `${unsure} that could be either` : ""].filter(Boolean).join(", ")}.${lost ? ` ${count(lost, "more hit")} couldn't be placed.` : ""}`),
+    seen.length ? h("p", { class: "muted" }, `${count(seen.length, "spot")} from a slow-motion clip, good to about ${f0(Math.max(...seen.map((e) => Math.max(e.at.pm.toe, e.at.pm.high))))} mm in made-up clips. No real clip has checked it yet.`) : null,
+    jolts.length ? h("p", { class: "muted" }, `${jolts.length === hits.length ? "These spots are" : `${count(jolts.length, "spot")} ${jolts.length === 1 ? "is an" : "are"}`} estimate${jolts.length === 1 ? "" : "s"} from the jolt the 320 g sensor felt.${shaky ? ` The club is less sure of the ${shaky} faint ${shaky === 1 ? "one" : "ones"}.` : ""} On 40 marked hits they were typically 6 to 9 mm off; low hits often read too close to the middle.${jolts.some((e) => e.r.mark) ? " Your own marks are on each swing's page." : ""}`) : null,
+    !felt ? null : h("p", { class: "muted" }, `${seen.length || jolts.length ? "The rest are worked" : "Worked"} out from how each hit twisted the head, good to about ${f0(Math.max(r.pm ? r.pm.toe : 9, r.pm ? r.pm.high : 9))} mm ${r.checked ? "on the hits you marked." : "in simulated hits. No real hit has checked it yet."}`))));
 }
 
 export { SOLID, faceArt, offMiddle, spotWords, strikeMap };

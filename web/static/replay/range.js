@@ -9,6 +9,7 @@
 //   place.setLook("light" | "dark"); place.setClose(true); place.at(x, groundY, z); place.dispose();
 //   place.moved();     // something that casts a shadow moved: they're only redrawn then
 
+import { SHAPE, makeDivot } from "./divot.js";
 import { makeTees } from "./drivingrange.js";
 
 const LOOKS = {
@@ -123,7 +124,7 @@ function ballGeometry(THREE) {
 const ballMaterial = (THREE) => new THREE.MeshPhysicalMaterial({ color: 0xeeeeea, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.25 });
 
 /** n blades of grass within `radius`, laid in a grid of patches so that only those in view are drawn. */
-function bladesMesh(THREE, radius, n) {
+function bladesMesh(THREE, radius, n, holes) {
   const seg = 3, P = [], C = [], I = [];
   for (let i = 0; i <= seg; i++) {
     const t = i / seg, w = 0.5 * (1 - t * t * 0.9), y = t * (1 - 0.3 * t), z = t * t * 0.6, c = 0.3 + 0.7 * t;     // darker where it's shaded, near the soil
@@ -137,7 +138,13 @@ function bladesMesh(THREE, radius, n) {
   g.setIndex(I);
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 0.8, envMapIntensity: 0.6 });
   // both sides of a blade take the light from above, as thin leaves do (three.js would turn the back's normal down)
-  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(vNormal);"); };
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(vNormal);");
+    // none stand in a divot: `holes.dvAt` turns the scenery's place into the divot's
+    Object.assign(s.uniforms, holes);
+    s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nuniform vec4 dvAt; ${SHAPE}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vec2 root = (instanceMatrix * vec4(0., 0., 0., 1.)).xz * dvAt.zw, way = dvAt.xy;
+        if (dvCut > 0. && hole(vec2(dot(root, way), dot(root, vec2(-way.y, way.x)))).y > -.001) transformed *= 0.;`); };
   const GRID = 10, cell = (2 * radius) / GRID, cells = Array.from({ length: GRID * GRID }, () => []), M = new Float32Array(n * 16), T = new Float32Array(n * 3);
   let s = 11;
   const r = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -261,9 +268,11 @@ async function makeRange(THREE, renderer, scene, opts = {}) {
     floor.position.y = tees.grass;                             // the mat's top is where the club meets the ground
     group.add(tees.group);
   }
-  let blades = null;
+  let blades = null, divot = null;
+  const holes = { dvAt: { value: new THREE.Vector4(1, 0, 0.74, 0.74) }, dvSize: { value: new THREE.Vector3(0, 1, 0) }, dvCut: { value: -1 } };
+  if (!tees) holes.dvAt.value.set(1, 0, 1, 1);
   function growBlades() {                                      // the first time a view comes close
-    blades = keep(bladesMesh(THREE, opts.blades, phone ? 70000 : 170000));
+    blades = keep(bladesMesh(THREE, opts.blades, phone ? 70000 : 170000, holes));
     if (tees) blades.group.scale.set(0.74, 0.5, 0.74);          // the mat's short pile, over the strip to hit from
     group.add(blades.group);
   }
@@ -331,6 +340,20 @@ async function makeRange(THREE, renderer, scene, opts = {}) {
     get look() { return look; },
     setClose(on) { close = !!on; light(); },
     at(x, y, z) { group.position.set(x, y, z); },
+    /** A divot (clubgeo.js divotOf) from the origin of at() on, along the ground direction (x, z). showDivot(x, ms, pace, scale): see divot.js; scale: as the head is drawn. */
+    setDivot(d, x, z) {
+      divot = makeDivot(THREE, d, keep);
+      divot.group.rotation.y = -Math.atan2(z, x);
+      holes.dvAt.value.x = x; holes.dvAt.value.y = z;
+      holes.dvSize.value.copy(divot.uniforms.dvSize.value);
+      group.add(divot.group);
+    },
+    showDivot(x, ms, pace, scale) {
+      if (!divot) return;
+      divot.group.scale.setScalar(scale);
+      divot.show(x / scale, ms, pace / scale);
+      holes.dvCut.value = divot.uniforms.dvCut.value;
+    },
     dispose() { gone = true; for (const x of made) x.dispose(); scene.environment = null; },
   };
 }

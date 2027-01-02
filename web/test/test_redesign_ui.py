@@ -119,8 +119,8 @@ class Redesign(unittest.TestCase):
         v2 = next(x for x in self.swings if x.get("board") == "v2")
         v1 = next(x for x in self.swings if x.get("board") != "v2")
         pages = ["#/", "#/swings", f"#/d/{v1['day']}", f"#/s/{v2['session']}/{v2['swing']}", f"#/s/{v1['session']}/{v1['swing']}",
-                 f"#/s/{v1['session']}", f"#/lab/s/{v2['session']}/{v2['swing']}", "#/progress", f"#/compare?k={v2['session']}:{v2['swing']},{v1['session']}:{v1['swing']}",
-                 "#/lab/record", "#/lab/import", "#/lab/video", "#/lab/raw", "#/lab/sessions", "#/lab/health", "#/lab/bench", "#/lab/bench/10", "#/settings", "#/progress?range=7"]
+                 f"#/s/{v1['session']}", f"#/lab/s/{v2['session']}/{v2['swing']}", "#/progress", "#/coach", "#/coach?example=face", f"#/compare?k={v2['session']}:{v2['swing']},{v1['session']}:{v1['swing']}",
+                 "#/lab/record", "#/lab/import", "#/lab/video", "#/lab/shot", "#/lab/raw", "#/lab/sessions", "#/lab/health", "#/lab/bench", "#/lab/bench/10", "#/settings", "#/progress?range=7"]
         for w, mobile in [(1440, False), (390, True)]:
             c.viewport(t, w, 844, mobile=mobile)
             for p in pages:
@@ -166,6 +166,7 @@ class Redesign(unittest.TestCase):
         self.assertTrue(q("!!document.querySelector('.media-controls')"))
         # v1 rows
         self.go(f"#/s/{v1['session']}/{v1['swing']}", 1.0)
+        c.wait(t, "!document.querySelector('.verdict-card [data-metric=speed]') && !!document.querySelector('.verdict-card [data-metric]')", timeout=20)   # a busy machine still shows the page before
         self.assertEqual(q("[...document.querySelectorAll('.verdict-card [data-metric]')].map(e => e.dataset.metric)"), ["tempo", "backswing", "downswing", "peak"])
         # the engineering view
         self.go(f"#/lab/s/{v2['session']}/{v2['swing']}", 1.0)
@@ -288,6 +289,9 @@ class Redesign(unittest.TestCase):
         self.go(f"#/d/{day}", 1.0)
         n = sum(1 for x in self.swings if x["day"] == day and not x.get("test"))
         self.assertEqual(q("document.querySelectorAll('.scorecard thead a').length"), n)       # a column per swing
+        # what the player looks at first (user, 2026-12-30): no backswing and downswing times
+        self.assertEqual(q("[...document.querySelectorAll('.scorecard.last tbody th')].map((x) => x.firstChild.textContent).slice(0, 5).join()"), "Speed,Tempo,Face,Path,Face to path")
+        c.wait(t, "![...document.querySelectorAll('.scorecard .mark')].some((m) => m.textContent === '…')", timeout=30)
         q("[...document.querySelectorAll('button')].find(b => b.textContent === 'Edit goals').click(); true")
         c.wait(t, "!!document.querySelector('dialog.sheet[open] form.goals-form')", timeout=10)
         q("document.querySelector('dialog.sheet .sheet-head button').click(); true")
@@ -446,28 +450,26 @@ class Redesign(unittest.TestCase):
             self.assertEqual([m for m in c.console if "EXCEPTION" in m or "rror" in m], [])
 
     def test_12d_real_ball(self):
-        """The rough real-ball estimate: folded away for the printed head (no yards on the page, no Shot camera), and once
-        opened it follows the strike spot and the replay flies it."""
+        """The ball flight: in the open under the player's own label, for a real ball and with its ±. The replay flies it."""
         v2 = next(x for x in self.swings if x.get("board") == "v2")
         with Chrome(fake_camera=False) as c:
             t = c.open(f"{self.base}/#/swings")
             c.wait(t, "!!document.querySelector('.page-swings')")
             c.eval(t, "localStorage.setItem('swinglab_replay', '3d'); true")
             c.eval(t, f"location.hash = '#/s/{v2['session']}/{v2['swing']}'; true")
-            c.wait(t, "!!document.querySelector('.shot-fold')", timeout=40)
+            c.wait(t, "!!document.querySelector('.shot-card [data-shot=yes]')", timeout=40)
             c.wait(t, "document.querySelectorAll('.replay-bar [data-v=impact]').length > 0", timeout=60)
             c.wait(t, "document.querySelector('.contact').dataset.contact !== 'loading'", timeout=20)
-            self.assertEqual(c.eval(t, "[document.querySelector('.shot-fold').open, !!document.querySelector('[data-num=carry]'), !!document.querySelector('.replay-bar [data-v=shot]'), /\\d yd/.test(document.querySelector('main').innerText)].join()"), "false,false,false,false")
+            self.assertEqual(c.eval(t, "document.querySelector('.shot-card .band-head').innerText.replace(/\\s+/g, ' ')"), "Ball flight predicted based on swing data")
+            c.wait(t, "!!document.querySelector('.replay-bar [data-v=shot]')", timeout=20)
             num = lambda k: float(c.eval(t, f"document.querySelector('[data-num={k}] b').textContent.replace(',', '')"))
-            c.eval(t, "document.querySelector('.shot-fold summary').click(); true")
-            c.wait(t, "!!document.querySelector('[data-shot=yes]')", timeout=20)
-            self.assertRegex(c.eval(t, "document.querySelector('.shot-lead').textContent"), r"rough guess, not a prediction.*weighs 82 g.*your \d+ mph becomes \d+")
-            # no speed to speak of: nothing to watch; a swing without a replay has no button at all; a real-weight head: in the open
+            self.assertRegex(c.eval(t, "document.querySelector('.shot-lead').textContent"), r"real golf ball .*not the foam or plastic one.*weighs 82 g.*your \d+ mph counts as the \d+ mph.*No launch monitor")
+            # no speed to speak of: nothing to watch; a swing without a replay has no button at all; a face the board lost: no shot
             low = c.eval(t, f"""Promise.all([import('/ui/shotcard.js'), fetch('/api/swings').then((r) => r.json())]).then(async ([m, d]) => {{
                 const sw = d.swings.find((x) => x.session === '{v2['session']}' && x.swing === {v2['swing']}), metal = {{...sw, v2_head: 'c-steel'}};
                 const slow = m.shotCard({{...metal, v2_speed_c_mps: 5, v2_dyn_loft_deg: -5, v2_attack_deg_experimental: -8}}, {{onwatch() {{}}}});
-                return [slow.el.querySelector('button').disabled, !m.shotCard(metal, {{onwatch: null}}).el.querySelector('button'), slow.folded, m.shotCard(sw, {{}}).folded].join(); }})""")
-            self.assertEqual(low, "true,true,false,true")
+                return [slow.el.querySelector('button').disabled, !m.shotCard(metal, {{onwatch: null}}).el.querySelector('button'), !!m.shotCard({{...sw, v2_face_deg: 81}}, {{}}).el.querySelector('[data-shot=none]')].join(); }})""")
+            self.assertEqual(low, "true,true,true")
             # a compared swing's club stays in the picture at Impact
             apart = c.eval(t, f"""(async () => {{
                 const {{makeReplay3D}} = await import('/replay/replay3d.js'), o = await (await fetch('/api/v2orient/{v2['session']}/{v2['swing']}')).json();
@@ -479,6 +481,29 @@ class Redesign(unittest.TestCase):
                 r.setGhost(other, '#d9a441'); const both = await shot();
                 r.dispose(); r.el.remove(); return [alone.length > 5000, alone === again, alone !== both].join(); }})()""")
             self.assertEqual(apart, "true,true,true")
+            # a hit still going down takes a divot: there just after it and to the end, the same played or sought, and none for a flat one
+            divot = c.eval(t, f"""(async () => {{
+                const {{makeReplay3D}} = await import('/replay/replay3d.js'), o = await (await fetch('/api/v2orient/{v2['session']}/{v2['swing']}')).json();
+                const n = o.t_ms.filter((x) => x <= o.events.impact).length, T = o.t_ms.slice(0, n), I = T[n - 1], D = Array.from({{length: 125}}, (_, i) => 2 * i + 2);
+                const track = {{...o, events: {{...o.events, impact: I}}, t_ms: T, q: o.q.slice(0, n), hit: true, tee_in: 0, path_deg: 5, descent_deg: 3, low_point_in: 3, head_at: T.map((x) => [Math.max(-1, (x - I) * .03), 0, 0]),
+                  after: {{t_ms: D.map((d) => I + d), q: D.map(() => o.q[n - 1]), head_at: D.map((d) => [d < 40 ? d * .03 : 1.2 - (d - 40) * .007, 0, d * .002])}}}};
+                const run = async (x, times) => {{
+                  const r = await makeReplay3D(x, {{t: I}}), out = []; r.el.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:270px;z-index:99'; document.body.append(r.el); r.preset('path'); r.setAddress(false);
+                  await new Promise((f) => setTimeout(f, 1200));
+                  for (const d of times) {{ r.draw(I + d); out.push(await new Promise((f) => requestAnimationFrame(() => f(r.el.querySelector('canvas').toDataURL())))); }}
+                  r.dispose(); r.el.remove(); return out; }};
+                const a = await run(track, [6, 245, 6]), b = await run({{...track, descent_deg: 1}}, [6, 245]);
+                return [a[0] !== b[0], a[1] !== b[1], a[0] === a[2]].join(); }})()""")
+            self.assertEqual(divot, "true,true,true")
+            # a ball on a tee is drawn at its height; one said to lie on the mat as before
+            tee = c.eval(t, f"""(async () => {{
+                const {{makeReplay3D}} = await import('/replay/replay3d.js'), o = await (await fetch('/api/v2orient/{v2['session']}/{v2['swing']}')).json(), out = [];
+                for (const tee_in of [null, 0, 1.4]) {{
+                  const r = await makeReplay3D({{...o, tee_in}}, {{events: o.events, t: o.events.impact, ball: true}}); r.el.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:270px;z-index:99'; document.body.append(r.el);
+                  r.preset('impact:face-on'); await new Promise((f) => setTimeout(f, 1200)); r.draw(o.events.impact - 6);
+                  out.push(await new Promise((f) => requestAnimationFrame(() => f(r.el.querySelector('canvas').toDataURL())))); r.dispose(); r.el.remove(); }}
+                return [out[0] === out[1], out[1] !== out[2]].join(); }})()""")
+            self.assertEqual(tee, "true,true")
             carry = num("carry")
             self.assertGreater(carry, 20)
             self.assertIn("±", c.eval(t, "document.querySelector('[data-num=carry]').textContent"))
@@ -488,6 +513,34 @@ class Redesign(unittest.TestCase):
             c.eval(t, "[...document.querySelectorAll('.replay-bar button')].find((b) => b.dataset.v === 'face-on').click(); true")
             c.wait(t, "document.querySelector('.replay-read').textContent.startsWith('Face')", timeout=20)
             self.assertEqual([m for m in c.console if "EXCEPTION" in m or "rror" in m], [])
+
+    def test_12d2_the_apps_ball_flight(self):
+        """The phone app's packed replay flies the same ball as the swing page, and shows another swing beside it."""
+        page = Path(__file__).resolve().parents[2] / "app" / "swing_lab_app" / "assets" / "replay" / "index.html"
+        v2 = next(x for x in self.swings if x.get("board") == "v2")
+        track = self.get(f"/api/v2orient/{v2['session']}/{v2['swing']}")
+        with Chrome(fake_camera=False) as c:
+            t = c.open(f"{self.base}/#/s/{v2['session']}/{v2['swing']}")
+            c.wait(t, "!!document.querySelector('.shot-card [data-shot=yes]')", timeout=40)
+            site = c.eval(t, f"import('/flight/shot.js').then(({{simulate}}) => (simulate({json.dumps(v2)}, {{toe: .01, high: -.005}}).flight.carry / .9144).toFixed(0))")
+            t = c.open(page.as_uri())
+            c.wait(t, "typeof replayOpen === 'function'", timeout=20)
+            ask = {"track": {k: x for k, x in track.items() if k != "head"}, "look": "light", "ball": True, "spot": {"toe": 10, "high": -5}, "swing": v2, "view": "shot"}
+            c.eval(t, f"window.said = []; window.App = {{postMessage: (x) => said.push(x)}}; replayOpen({json.dumps(ask)}); true")
+            c.wait(t, "said.length > 0", timeout=60)
+            self.assertEqual(c.eval(t, "said.join()"), "ready")
+            self.assertEqual(c.eval(t, "document.querySelector('#shot [data-num=carry] b').textContent"), site)
+            self.assertIn("predicted based on swing data", c.eval(t, "document.querySelector('#shot').innerText"))
+            c.wait(t, "(document.querySelector('.replay-read') || {}).textContent.startsWith('Carry')", timeout=60)
+            c.eval(t, "document.querySelector('#cams [data-v=impact]').click(); document.querySelector('#near [data-v=down-the-line]').click(); true")
+            self.assertEqual(c.eval(t, "[document.querySelector('#shot').hidden, document.querySelector('#near').hidden].join()"), "true,false")
+            c.eval(t, f"document.querySelector('#other').click(); replayGhost({{track: {json.dumps(ask['track'])}, name: 'swing 2'}}); true")
+            self.assertEqual(c.eval(t, "said.join() + document.querySelector('#other').textContent"), "ready,compareCompared with swing 2 (tap to stop)")
+            c.eval(t, f"replayOpen({json.dumps(dict(ask, swing=dict(v2, v2_face_deg=81)))}); true")          # a face the club lost: no flight, and it says so
+            c.wait(t, "said.length > 2", timeout=60)
+            self.assertIn("can't be worked out", c.eval(t, "document.querySelector('#note').textContent"))
+            self.assertEqual(c.eval(t, "[!!document.querySelector('#cams [data-v=shot]'), document.querySelector('#near').hidden, document.querySelector('#more').hidden].join()"), "false,true,false")
+            self.assertEqual([m for m in c.console if "EXCEPTION" in m], [])
 
     def test_12e_real_ball_before_the_replay(self):
         """The estimate opens with no replay loaded (a video on show, no recording): setShot must not need one."""
@@ -502,6 +555,26 @@ class Redesign(unittest.TestCase):
                 const el = shotCard({{...sw, v2_head: 'c-steel'}}, {{onshot: m.setShot}}).el;
                 return !!el.querySelector('[data-num=carry]'); }})()""")
             self.assertTrue(said)
+
+    def test_12f_the_mark_follows_the_picture(self):
+        """While a video plays the playhead is at the picture on the screen, not at video.currentTime, which runs behind it."""
+        with Chrome(fake_camera=False) as c:
+            t = c.open(f"{self.base}/#/swings")
+            c.wait(t, "!!document.querySelector('.page-swings')")
+            got = c.eval(t, """(async () => {
+                const { Player } = await import('/ui/player.js');
+                let shown = null;
+                const video = Object.assign(new EventTarget(), { currentTime: 0, play: async () => {}, pause() {}, cancelVideoFrameCallback() { shown = null; },
+                    requestVideoFrameCallback(f) { shown = f; return 1; } });
+                const frameTimes = Array.from({ length: 480 }, (_, i) => i / 240);
+                const p = new Player({ pts: [[0, 1], [3000, 1]], sw: { tempo_peak_ms: 2200 }, video, pick: { fps: 240, impact_ms: 1000 }, frameTimes });
+                const show = (at, late) => { video.currentTime = at - late; const f = shown; shown = null; f(0, { mediaTime: at }); return Math.round(p.t); };
+                p.play();
+                const out = [show(0.95, .02), show(1, .09)];
+                p.pause();                                   // the last picture comes just after the pause, and is the last one asked for
+                out.push(show(1.025, .02), shown === null);
+                return out; })()""")
+            self.assertEqual(got, [2150, 2200, 2225, True])
 
     def test_13_club_picker(self):
         """Record and Start recording offer the standard clubs; an added club is saved on the Mac and offered again."""
@@ -782,6 +855,18 @@ class Redesign(unittest.TestCase):
             self.assertIn("a ball", num("what"))
             self.assertIn("A little off", c.eval(t, "document.querySelector('.contact .strike-say').textContent"))
             self.assertIn("no real hit has checked it", c.eval(t, felt))
+            # the ball's tee: set on this hit and, asked for, on the day's others
+            row = "((document.querySelector('.tee-row') || {}).textContent || '')"
+            self.assertIn("The ball: not set", c.eval(t, row))
+            c.eval(t, """(() => { const q = (x) => document.querySelector('.tee-row ' + x); q('button').click();
+                q('select').value = 'tee'; q('select').dispatchEvent(new Event('change')); q('input[type=number]').value = '1.4'; q('input[type=checkbox]').checked = true; q('.btn').click(); return true; })()""")
+            c.wait(t, f"{row}.includes('on a tee, 1.4 in high')", timeout=40)
+            self.assertEqual([x["tee_in"] for x in self.get(f"/api/session/{sess.name}")["swings"]], [1.4, 1.4, 1.4, None])
+            c.wait(t, "!!document.querySelector('.tee-row button')", timeout=20)
+            c.eval(t, "document.querySelector('.tee-row button').click(); true")
+            self.assertNotIn("null", c.eval(t, row))                  # no other hits left to offer
+            self.post("/api/tee", {"tee_in": None, "swings": [{"session": sess.name, "swing": i} for i in (1, 2, 3)]})
+            c.wait(t, f"{felt}.startsWith('Felt by the gyro')", timeout=40)
             # a hit it couldn't place: no saving until the player has pointed at a spot
             lost = c.eval(t, f"""(async () => {{
                 const m = await import('/ui/contactcard.js'), real = window.fetch;
@@ -792,8 +877,39 @@ class Redesign(unittest.TestCase):
                 el.querySelector('.face-dot').dispatchEvent(new KeyboardEvent('keydown', {{key: 'ArrowLeft', bubbles: true}}));
                 return [el.dataset.contact, was, b.disabled].join(); }})()""")
             self.assertEqual(lost, "unplaced,true,false")
-            # the real-ball guess at the bottom of the page follows the mark
-            c.eval(t, "document.querySelector('.shot-fold summary').click(); true")
+            # the path of a calibrated club: its own card, and the board's experimental numbers (another zero) stay away
+            case = next(x for x in json.loads((HERE / "swingpath_cases.json").read_text()) if not x["out"]["hit"])
+            own = {**case["out"], "club_path_deg": case["out"]["path_deg"], "path_from": "club", "video": {"state": "none"}, "plus_minus": {**case["out"]["plus_minus"], "club_path_deg": 2.0}}
+            seen = {**own, "path_deg": 3.2, "path_from": "video", "video": {"state": "yes"}, "plus_minus": {**own["plus_minus"], "path_deg": 1.1}}
+            path = c.eval(t, f"""(async () => {{
+                const m = await import('/ui/pathcard.js'), g = await import('/ui/goalrows.js'), l = await import('/ui/v2.js'), real = window.fetch, out = [];
+                const sw = {{board: 'v2', session: 'x', swing: 1, v2_aligned: 'cal', v2_top_ms: {case["in"]["top_ms"]}, v2_path_deg_experimental: 5, v2_face_deg: 3}};
+                for (const says of [{json.dumps(own)}, {{available: false, why: 'No start.'}}]) {{
+                    window.fetch = async () => new Response(JSON.stringify(says), {{headers: {{'Content-Type': 'application/json'}}}});
+                    const el = m.pathCard({{...sw, swing: out.length + 1}});
+                    await new Promise((f) => setTimeout(f, 300));
+                    out.push(el.dataset.path, el.textContent);
+                }}
+                // a filmed swing: the club's path until its clip is read, then the video's with the club's beside it; face to path stays
+                let says = {json.dumps({**own, "video": {"state": "reading"}})};
+                window.fetch = async () => new Response(JSON.stringify(says), {{headers: {{'Content-Type': 'application/json'}}}});
+                const film = m.pathCard({{...sw, swing: 77}}); document.body.append(film);
+                await new Promise((f) => setTimeout(f, 300)); out.push(film.textContent); says = {json.dumps(seen)};
+                await new Promise((f) => setTimeout(f, 3300)); out.push(film.textContent); film.remove();
+                window.fetch = real;
+                const cad = {{...sw, v2_aligned: 'cad'}}, rows = {{ui: {{goal_rows: ['path', 'tempo']}}}};
+                out.push(m.pathCard(cad) === null, g.rowsFor(sw, rows).join(), g.rowsFor(cad, rows).join(),
+                    l.v2Card(sw).textContent.includes('Experimental'), l.v2Card(cad).textContent.includes('Club path'));
+                return out; }})()""")
+            self.assertEqual(path[0], "yes")
+            self.assertRegex(path[1], r"Swing path6°in to out \(±4\)Face to path9°closed \(±6\)Swing plane55°from the ground \(±3\)Angle of descent2\.8°coming down \(±4\)Low point4inpast the ball \(±4\)")
+            self.assertIn("where the face pointed at address", path[1])
+            self.assertEqual((path[2], path[3].endswith("No start.")), ("none", True))
+            self.assertIn("Reading the video", path[4])
+            self.assertRegex(path[5], r"Swing path3°in to out, from the video \(±2\)Path from the club alone%.0f°in to out \(±4\)Face to path%.0f°closed \(±6\)" % (own["path_deg"], 3 + own["path_deg"]))
+            self.assertNotIn("Reading the video", path[5])
+            self.assertEqual(path[6:], [True, "tempo", "path,tempo", False, True])
+            # the ball flight follows the mark
             c.wait(t, "!!document.querySelector('[data-num=ball]')", timeout=20)
             ball = num("ball")
             key = "document.querySelector('.face-dot').dispatchEvent(new KeyboardEvent('keydown', {key: '%s', bubbles: true})); "

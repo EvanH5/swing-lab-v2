@@ -14,6 +14,7 @@ import { faceFan, gaugeRow } from "../ui/gauges.js";
 import { evalMetric, onGoal, rowsFor, speedOf, tempoOf } from "../ui/goalrows.js";
 import { bigTrend, perDay } from "../ui/trend.js";
 import { V2_CHECKED, isV2 } from "../ui/v2.js";
+import { coachLine } from "./coach.js";
 import { pageLive, startRecordingSheet } from "./live.js";
 
 const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
@@ -123,6 +124,11 @@ async function pageToday(main) {
       h("h2", { class: "verdict" }, tip.verdict, tip.estimate ? h("span", { class: "est" }, "estimate") : null)),
     h("div", { class: "row" }, detailSwitch("today", () => route({ stay: true })), h("a", { class: "btn", href: swingHref(last.session, last.swing) }, "Open swing"))),
     gaugeRow(rowsFor(last, settings).slice(0, 4), last, ctx, { context: atLeast(level, "standard") }))));
+
+  // the coach's one line: it reads the checks from the Mac, so it comes in when it's ready
+  const line = h("div");
+  main.append(line);
+  coachLine(g).then((el) => el && line.replaceWith(el), (e) => console.warn("The coach couldn't be read:", e.message));
 
   // the day
   const fan = v2 ? faceFan(sw, ctx) : null;

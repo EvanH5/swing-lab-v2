@@ -16,13 +16,18 @@ from .api import (api_all_swings, api_ports, api_profile, api_raw_capture, api_r
 from .clips import FRAMES_MAX, MAX_UPLOAD, save_auto, save_frames, upload_target
 from .clubs import api_headmodels, head_mesh_path
 from .inbox import _inbox_file, api_import_scan, api_import_swings, import_confirm, import_settings, import_swings
+from .labtests import api_lab_tests, from_phone, import_sheet
 from .media import frame_times_cached, media_path
 from .phone import (PHONES, PHONE_COOKIE, PHONE_HTTPS_PORT, PHONE_OWN, PHONE_STATIC, SYNC_BODY_MAX, anchor_meta,
     phone_access, phone_events, phone_swings)
 from .recorder import RECORDER, phone_sync
 from .settings import api_settings, save_ui_settings
-from .strike import api_strike, api_strikes, save_mark
-from .v2swing import api_v2orient, api_v2raw
+from .shotvideo import api_shot, api_shots, save_ref, save_shot
+from . import pathvideo, tee
+from .tee import api_tee
+from .strike import api_strike, api_strike_marks, api_strikes, save_mark
+from .swingpath import api_swingpath
+from .v2pages import api_v2orient, api_v2raw
 from .videoapi import api_auto, api_live_prior, api_sensor_curve, api_video_frames, api_videos
 import bench
 import phonesync
@@ -47,8 +52,12 @@ ROUTES = [
     (r"/api/profile/([^/]+)/(\d+)", api_profile),
     (r"/api/v2raw/([^/]+)/(\d+)", api_v2raw),
     (r"/api/v2orient/([^/]+)/(\d+)", api_v2orient),
+    (r"/api/swingpath/([^/]+)/(\d+)", api_swingpath),
+    (r"/api/strike", api_strike_marks),
     (r"/api/strike/([^/]+)/(\d+)", api_strike),
     (r"/api/strike/([^/]+)", api_strikes),
+    (r"/api/shot", api_shot),
+    (r"/api/shots", api_shots),
     (r"/api/swings", api_all_swings),
     (r"/api/videos", api_videos),
     (r"/api/video_frames", api_video_frames),
@@ -65,6 +74,7 @@ ROUTES = [
     (r"/api/phone/status", lambda q: PHONES.status()),
     (r"/api/import/scan", api_import_scan),
     (r"/api/import/swings", api_import_swings),
+    (r"/api/lab_tests", api_lab_tests),
     (r"/api/settings", api_settings),
     (r"/api/headmodels", api_headmodels),
 ]
@@ -189,6 +199,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(save_ui_settings(body))
             if path == "/api/strike/mark":                       # where a swing really hit, from the player
                 return self.send_json(save_mark(body))
+            if path == "/api/tee":                               # how high the ball was teed up, from the player
+                return self.send_json(api_tee(body))
+            if path == "/api/shot":                              # what the page found in a slow-motion clip of the hit
+                return self.send_json(save_shot(body))
+            if path == "/api/shot/ref":
+                return self.send_json(save_ref(body))
+            if path == "/api/lab_tests/import":
+                return self.send_json(import_sheet(body))
             if path == "/api/import/confirm":
                 return self.send_json(import_confirm(body))
             if path == "/api/import/swings":
@@ -417,7 +435,7 @@ class PhoneHandler(Handler):
                     return self.send_json(dict(phone_sync().stage((q.get("sha256") or [""])[0], data), ok=True))
                 except phonesync.SyncError as e:
                     return self.send_json(dict(e.extra, error=str(e)), e.code)
-            if path in ("/api/phone/swings/commit", "/api/phone/swings/known"):
+            if path in ("/api/phone/swings/commit", "/api/phone/swings/known", "/api/phone/tests", "/api/phone/tees", "/api/phone/paths"):
                 if not 0 < n <= SYNC_BODY_MAX:
                     self.close_connection = True
                     return self.send_json({"error": "empty or too large"}, 400)
@@ -427,7 +445,11 @@ class PhoneHandler(Handler):
                     return self.send_json({"error": "not JSON"}, 400)
                 if not isinstance(body, dict):
                     return self.send_json({"error": "not a JSON object"}, 400)
-                out, code = phone_swings(path, body, ph["name"])
+                if path == "/api/phone/tees":
+                    return self.send_json(*tee.from_phone(body, phone_sync().known()))
+                if path == "/api/phone/paths":
+                    return self.send_json(*pathvideo.for_phone(body, phone_sync().known()))
+                out, code = from_phone(body) if path == "/api/phone/tests" else phone_swings(path, body, ph["name"])
                 return self.send_json(out, code)
             if path == "/api/phone/hello":
                 body = json.loads(self.rfile.read(min(n, 1 << 16)) or b"{}") if n else {}

@@ -38,7 +38,9 @@ class Prefs {
   Goals goals;
   String macUrl;              // https://<Mac>.local:8767/ (Swing Lab › Settings › Phone access), '' = none
   bool autoSend;              // swings go to a paired Mac by themselves (off: only with Send to Mac)
-  Prefs({this.appearance = 'device', Goals? goals, this.macUrl = defaultMacUrl, this.autoSend = true}) : goals = goals ?? Goals();
+  bool sendVideos;            // their videos go too (about 25 MB each)
+  Prefs({this.appearance = 'device', Goals? goals, this.macUrl = defaultMacUrl, this.autoSend = true, this.sendVideos = true})
+      : goals = goals ?? Goals();
 
   static const _key = 'prefs_v1';
   static Future<Prefs> load() async {
@@ -48,12 +50,14 @@ class Prefs {
     final j = jsonDecode(s) as Map<String, dynamic>;
     return Prefs(appearance: j['appearance'] as String? ?? 'device',
         goals: Goals.fromJson((j['goals'] as Map<String, dynamic>?) ?? {}),
-        macUrl: j['mac_url'] as String? ?? defaultMacUrl, autoSend: j['auto_send'] as bool? ?? true);
+        macUrl: j['mac_url'] as String? ?? defaultMacUrl, autoSend: j['auto_send'] as bool? ?? true,
+        sendVideos: j['send_videos'] as bool? ?? true);
   }
 
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
-    await p.setString(_key, jsonEncode({'appearance': appearance, 'goals': goals.toJson(), 'mac_url': macUrl, 'auto_send': autoSend}));
+    await p.setString(_key, jsonEncode({'appearance': appearance, 'goals': goals.toJson(), 'mac_url': macUrl,
+      'auto_send': autoSend, 'send_videos': sendVideos}));
   }
 }
 
@@ -65,7 +69,7 @@ String _fmtGoal(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v
 
 /// How far off a number may be, in its own unit (simulated: ranges.dart). null = no range: a tempo from the older
 /// 5 ms method, a number the board calls uncertain, samples missing before impact, or firmware before the
-/// simulated 0.9.1. The same table and rules as the website's (web/static/ui/v2.js rangeOf).
+/// simulated 0.9.1. The same table and rules as the website's (web/static/core/rangeof.js rangeOf).
 double? rangeOf(String k, SwingEntry x, double? v) {
   final r = v2Ranges[k];
   if (r == null || v == null) return null;

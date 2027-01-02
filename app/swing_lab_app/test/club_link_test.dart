@@ -23,6 +23,110 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
 
+  test('a new connection starts without the last one\'s Status (the Lab goes by the club\'s newest swing)', () async {
+    final dir = await Directory.systemTemp.createTemp('swinglab_app_');
+    final t = await SimTransport.start();
+    try {
+      final store = SwingStore(dir);
+      await store.load();
+      final link = ClubLink(
+        store: store,
+        clubs: Clubs(),
+        connector: () async {
+          await t.connect(247);
+          return (t as BoardTransport, 'board_sim', () async {}, Future<void>.delayed(const Duration(days: 1)));
+        },
+      );
+      link.start();
+      await until(() => link.status != null, what: 'the first Status');
+      final old = link.status;
+      await link.stop(sleep: false);
+      var stale = false;
+      link.addListener(() => stale |= link.state == LinkState.connected && identical(link.status, old));
+      link.start();
+      await until(() => link.status != null && !identical(link.status, old), what: 'a new Status');
+      expect(stale, false);
+      await link.stop(sleep: false);
+    } finally {
+      await t.close();
+      await dir.delete(recursive: true);
+    }
+  }, skip: !simAvailable);
+
+  test(
+    'ClubLink in a Lab test: armed for as long as the test wants, and asked something so that it stays awake',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('swinglab_app_');
+      final t = await SimTransport.start();
+      try {
+        final store = SwingStore(dir);
+        await store.load();
+        final link = ClubLink(
+          store: store,
+          clubs: Clubs(armTimeoutS: 60),
+          nudge: const Duration(milliseconds: 200),
+          connector: () async {
+            await t.connect(247);
+            return (t as BoardTransport, 'board_sim', () async {}, Future<void>.delayed(const Duration(days: 1)));
+          },
+        );
+        int? armedFor() {
+          final set = t.writes.where((w) => w.startsWith('06')).lastOrNull;
+          if (set == null) return null;
+          final b = Uint8List.fromList([
+            for (var i = 2; i < set.length; i += 2) int.parse(set.substring(i, i + 2), radix: 16),
+          ]);
+          return ByteData.sublistView(b).getUint16(44, Endian.little);
+        }
+
+        int asked() => t.writes.where((w) => w.startsWith('07')).length;
+        link.start();
+        await until(() => armedFor() == 60, what: 'the player\'s own setting');
+        link.armFor = 180;
+        await until(() => armedFor() == 180, what: 'the test\'s');
+        link.armFor = null;
+        await until(() => armedFor() == 60, what: 'the player\'s own again');
+        final before = asked();
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(asked(), before); // not in a test: the club may sleep
+        link.awakeUntil = DateTime.now().add(const Duration(minutes: 1));
+        await until(() => asked() >= before + 2, what: 'asked again and again');
+        await link.stop();
+      } finally {
+        await t.close();
+        await dir.delete(recursive: true);
+      }
+    },
+    skip: !simAvailable,
+  );
+
+  test('the tee height a swing gets is the one set when it was made', () async {
+    final dir = await Directory.systemTemp.createTemp('swinglab_app_');
+    final link = ClubLink(store: SwingStore(dir), clubs: Clubs(), connector: () async => null);
+    final early = DateTime.now().subtract(const Duration(hours: 1));
+    await link.setTee(1.5);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    final between = DateTime.now();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await link.setTee(0);
+    final c = await Clubs.load(), later = DateTime.now().add(const Duration(days: 3)); // kept until it is changed
+    expect(
+      [
+        for (final t in [early, between, later, null]) c.teeAt(t),
+      ],
+      [null, 1.5, 0, null],
+    );
+    expect(c.teeIn, 0);
+    await expectLater(link.setTee(double.nan), throwsA(anything)); // can't be saved: not kept either
+    expect(link.clubs.teeIn, 0);
+    for (var i = 0; i < 30; i++) {
+      await link.setTee(1);
+    }
+    expect(link.clubs.tees.length, 20);
+    SharedPreferences.setMockInitialValues({});
+    await dir.delete(recursive: true);
+  });
+
   test('ClubLink: two stored swings fetched and saved on the phone, settings sent, a new swing, arm, sleep', () async {
     final dir = await Directory.systemTemp.createTemp('swinglab_app_');
     final t = await SimTransport.start();
@@ -38,6 +142,7 @@ void main() {
         },
         handsIn: 4,
         armTimeoutS: 90,
+        tees: [(since: DateTime.now().subtract(const Duration(days: 3650)), inches: 1.4)],
       );
       var connects = 0;
       final link = ClubLink(
@@ -54,6 +159,7 @@ void main() {
       await until(() => store.swings.length == 2 && link.receiving == null, what: 'two stored swings');
       expect(link.state, LinkState.connected);
       expect(store.swings.map((s) => s.id), [1, 2]);
+      expect(store.swings.map((s) => s.teeIn), [1.4, 1.4]);
       expect(File('${dir.path}/swing_1.rec').existsSync(), true);
       expect(store.swings.first.tempoRatio, isNotNull);
       // the settings the club got: hands to face (36 - 4) in, the club's name, the arm timeout
@@ -73,6 +179,7 @@ void main() {
       await t.cmd('pump');
       await until(() => store.swings.length == 3, what: 'the new swing');
       expect(link.latest!.id, 3);
+      expect(link.latest!.teeIn, 1.4);
       // a new club: its settings are sent again (Pitching Wedge typical 35.75 in)
       final before = t.writes.where((w) => w.startsWith('06')).length;
       await link.setClub('Pitching Wedge');

@@ -13,6 +13,7 @@ Double-click a file in Finder, or run it from a VS Code terminal
 | `6 Bluetooth logger` | Swing session over Bluetooth (`ble_logger.py`) | Bench test 11 and club sessions |
 | `7 Swing Lab` | The Swing Lab website | Browsing swings, Record page, video |
 | `8 Run Mac tests` | Host tests, no board needed | After a code change |
+| `10 Setup angles (USB)` | Loft and lie of the resting club against a phone's level, 10 positions near a normal setup, no swing | The setup angle test |
 
 Only one program can use the board's port at a time: close the serial monitor (Ctrl-C) or a logger (`q`)
 before starting another. The loggers and these commands refuse a busy port and say who has it.

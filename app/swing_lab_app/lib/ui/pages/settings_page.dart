@@ -315,7 +315,9 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context, _) {
         final p = m.pairing;
         final unsent = m.link.store.unsent.length;
-        final refused = m.link.store.swings.where((s) => s.macError != null && s.deletedAt == null).length;
+        final refused =
+            m.link.store.swings.where((s) => s.macError != null && s.deletedAt == null).length +
+            m.clips.all.where((c) => c.macError != null).length;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -338,6 +340,20 @@ class _SettingsPageState extends State<SettingsPage> {
                     value: m.prefs.autoSend,
                     onChanged: (v) async {
                       m.prefs.autoSend = v;
+                      await m.savePrefs();
+                      await m.sendIfWanted();
+                    },
+                  ),
+                ],
+              ),
+            if (p != null && (m.filmer != null || m.clips.all.isNotEmpty))
+              Row(
+                children: [
+                  Expanded(child: Text('Send their videos too (about 25 MB each)', style: t.text(15.5))),
+                  Switch.adaptive(
+                    value: m.prefs.sendVideos,
+                    onChanged: (v) async {
+                      m.prefs.sendVideos = v;
                       await m.savePrefs();
                       await m.sendIfWanted();
                     },
@@ -370,9 +386,20 @@ class _SettingsPageState extends State<SettingsPage> {
               spacing: 10,
               runSpacing: 8,
               children: [
-                SLButton('Send to Mac', primary: p != null, onPressed: p == null || m.sync.busy ? null : _send),
+                SLButton(
+                  'Send to Mac',
+                  primary: p != null,
+                  onPressed: p == null || m.sync.busy || m.clipSync.busy ? null : _send,
+                ),
                 SLButton('Share swings…', onPressed: unsent == 0 ? null : () => shareSwings(context, m)),
-                if (refused > 0) SLButton('Try $refused refused again', onPressed: () => m.sync.retryRefused()),
+                if (refused > 0)
+                  SLButton(
+                    'Try $refused refused again',
+                    onPressed: () async {
+                      await m.sync.retryRefused();
+                      await m.clipSync.retryRefused();
+                    },
+                  ),
               ],
             ),
             if (m.link.store.clubless.isNotEmpty)
@@ -384,6 +411,11 @@ class _SettingsPageState extends State<SettingsPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(m.sync.message, style: small),
+              ),
+            if (m.clipSync.message.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(m.clipSync.message, style: small),
               ),
           ],
         );
@@ -414,6 +446,9 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _send() async {
     try {
       await m.sync.send();
+      await m.sync.sendTees();
+      if (m.prefs.sendVideos) await m.clipSync.send();
+      await m.sync.askPaths();
     } catch (_) {
       // the message says why
     }

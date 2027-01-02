@@ -68,6 +68,14 @@ class SwingCapture : public RowReader {
   uint32_t t_first_, t_last_;           // absolute time of the oldest stored row / the last row
   CaptureConfig cfg_;
   Detector det_;
+  // The jolts of a strike (STRIKE_STEP_G, v2swing.h): after a real one the gyro reads false turns, so finish() looks for
+  // the swing in the profile up to the jolt. The first few are kept: one may be a knock on the way back.
+  static const uint8_t JOLTS_MAX = 4;
+  void lookForJolt(const V2Row &r, bool whole);
+  int16_t h_prev_[3];
+  real step_[3];
+  uint32_t jolt_bins_[JOLTS_MAX], step_bins_;
+  uint8_t jolt_n_, step_left_;
   CaptureState state_;
   Tempo tempo_;
   uint32_t first_out_, n_out_, t_out0_, first_abs_;

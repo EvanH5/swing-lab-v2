@@ -29,10 +29,17 @@ class Clubs {
   final Map<String, Map<String, double>> own;   // key -> {length_in, loft_deg, lie_deg}
   double? handsIn;
   String current;
+  /// What the next balls lie on (in from the mat to the ball, 0 = on the mat, null = not said), each with when it was set: the last 20.
+  List<({DateTime since, double? inches})> tees;
   int armTimeoutS;            // the club stays armed this long without a swing (10-600 s, default 60)
 
-  Clubs({Map<String, Map<String, double>>? own, this.handsIn, this.current = '7 Iron', this.armTimeoutS = 60})
+  Clubs({Map<String, Map<String, double>>? own, this.handsIn, this.current = '7 Iron', this.armTimeoutS = 60, this.tees = const []})
       : own = own ?? {};
+
+  double? get teeIn => tees.isEmpty ? null : tees.last.inches;
+
+  /// What was set when a swing was made; null for one from before any was set, or at a time nobody knows (it waited on the club).
+  double? teeAt(DateTime? time) => time == null ? null : tees.where((t) => !t.since.isAfter(time)).lastOrNull?.inches;
 
   double get hands => handsIn ?? handsDefaultIn;
 
@@ -60,11 +67,15 @@ class Clubs {
       handsIn: (j['hands_in'] as num?)?.toDouble(),
       current: j['current'] as String? ?? '7 Iron',
       armTimeoutS: (j['arm_timeout_s'] as num?)?.toInt() ?? 60,
+      tees: [
+        for (final t in j['tees'] as List? ?? const [])
+          (since: DateTime.fromMillisecondsSinceEpoch(((t as List)[0] as num).toInt()), inches: (t[1] as num?)?.toDouble()),
+      ],
     );
   }
 
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
-    await p.setString(_key, jsonEncode({'own': own, 'hands_in': handsIn, 'current': current, 'arm_timeout_s': armTimeoutS}));
+    await p.setString(_key, jsonEncode({'own': own, 'hands_in': handsIn, 'current': current, 'arm_timeout_s': armTimeoutS, 'tees': [for (final t in tees) [t.since.millisecondsSinceEpoch, t.inches]]}));
   }
 }

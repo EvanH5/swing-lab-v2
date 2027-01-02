@@ -1,4 +1,4 @@
-// Hash routing. Player pages: #/ (Today), #/swings, #/d/<day>, #/s/<session>[/<n>], #/progress, #/compare.
+// Hash routing. Player pages: #/ (Today), #/swings, #/d/<day>, #/s/<session>[/<n>], #/progress, #/coach, #/compare.
 // Lab pages: #/lab/<page>. Old links (#/record, #/import, #/video, #/raw…) are redirected to their new home.
 import { h } from "./dom.js";
 import { S } from "./state.js";
@@ -10,13 +10,16 @@ import { pageSession } from "../pages/session.js";
 import { pageSwing } from "../pages/swing.js";
 import { pageCompare } from "../pages/compare.js";
 import { pageProgress } from "../pages/progress.js";
+import { pageCoach } from "../pages/coach.js";
 import { pageVideo } from "../lab/video.js";
+import { pageShot } from "../lab/shot.js";
 import { pageRecord } from "../lab/record.js";
 import { pageImport } from "../lab/import.js";
 import { pageRaw, pageRawList } from "../lab/raw.js";
 import { pageSessions } from "../lab/sessions.js";
 import { pageHealth } from "../lab/health.js";
 import { pageBench } from "../lab/bench.js";
+import { pageLabTests } from "../lab/tests.js";
 import { pageSettings } from "../pages/settings.js";
 import { pageLabSwing } from "../lab/swing.js";
 import { emptyState } from "../ui/empty.js";
@@ -32,9 +35,9 @@ function redirectOf(path) {
 }
 
 const TITLES = {
-  today: "Today", swings: "Swings", progress: "Progress", compare: "Compare",
-  record: "Record", import: "Import video", video: "Video vs sensor", raw: "Raw captures",
-  sessions: "Sessions", health: "Sensor health", bench: "Bench tests", settings: "Settings",
+  today: "Today", swings: "Swings", progress: "Progress", coach: "Coach", compare: "Compare",
+  record: "Record", import: "Import video", video: "Video vs sensor", shot: "Shot video", raw: "Raw captures",
+  sessions: "Sessions", health: "Sensor health", bench: "Bench tests", tests: "Phone tests", settings: "Settings",
 };
 
 /** Runs a page's cleanup. A page that was still loading keeps its list (const cleanup = S.cleanup before its first await):
@@ -79,11 +82,13 @@ async function route(opts) {
       else if (p[0] === "record") await pageRecord(fresh);
       else if (p[0] === "import") await pageImport(fresh);
       else if (p[0] === "video") await pageVideo(fresh);
+      else if (p[0] === "shot") await pageShot(fresh, query);
       else if (p[0] === "raw" && p[1]) await pageRaw(fresh, p[1], parseInt(p[2] || "0", 10));
       else if (p[0] === "raw") await pageRawList(fresh);
       else if (p[0] === "sessions") await pageSessions(fresh);
       else if (p[0] === "health") await pageHealth(fresh);
       else if (p[0] === "bench") await pageBench(fresh, p[1]);
+      else if (p[0] === "tests") await pageLabTests(fresh);
       else notFound(fresh);
     } else if (!p.length) await pageToday(fresh);
     else if (p[0] === "swings") await pageSwings(fresh, query);
@@ -92,6 +97,7 @@ async function route(opts) {
     else if (p[0] === "s" && p[1]) await pageSession(fresh, p[1]);
     else if (p[0] === "compare") await pageCompare(fresh, query);
     else if (p[0] === "progress") await pageProgress(fresh, query);
+    else if (p[0] === "coach") await pageCoach(fresh, query);
     else if (p[0] === "settings") await pageSettings(fresh);
     else notFound(fresh);
   } catch (e) {

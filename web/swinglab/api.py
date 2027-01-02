@@ -9,6 +9,7 @@ from .clips import auto_pick, autos_by_swing, clip_list, session_clip_files
 from .library import (MAX_RATE_DPS, MAX_RATE_DPS_V2, board_of, read_profile, safe_session, session_meta,
     session_who, swing_row, video_picks)
 from .rawcapture import _raw_public, analyse_raw, raw_file, raw_video_picks
+from .reread import end_ms, swing_rows
 from .recorder import BLE_CONNECT, BLE_PORT, RECORDER
 from .videoapi import _raw_video
 import bench
@@ -30,7 +31,7 @@ def api_session(q, name):
     corr, versions = load_corr(), (load_versions(VAULT) if VAULT.is_dir() else [])
     meta = session_meta(d, corr, versions)
     who = meta.get("who_am_i")
-    swings = [swing_row(name, r, corr, who) for r in read_csv(d / "swings.csv")]
+    swings = [swing_row(name, r, corr, who) for r in swing_rows(d)]
     statics = []
     for r in read_csv(d / "statics.csv"):
         statics.append({k: (num(v) if num(v) is not None and k not in ("time", "windows_file") else v)
@@ -66,7 +67,10 @@ def api_profile(q, name, swing):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", fname):
         return None
     lim = MAX_RATE_DPS_V2 if board_of(row, session_who(d)) == "v2" else MAX_RATE_DPS
-    return {"points": read_profile(d / fname, lim)}
+    pts, end, t0 = read_profile(d / fname, lim), end_ms(d, row), num(row.get("v2_profile_t0_ms"))
+    if end is not None and t0 is not None:                  # a v2 swing's hit shakes the gyro: the curve ends there
+        pts = [p for p in pts if p[0] + t0 <= end]
+    return {"points": pts}
 
 
 def api_all_swings(q):
@@ -74,7 +78,7 @@ def api_all_swings(q):
     out = []
     if RAW.is_dir():
         for d in sorted(RAW.iterdir()):
-            rows = read_csv(d / "swings.csv")
+            rows = swing_rows(d)
             who = session_who(d) if rows else None
             for r in rows:
                 out.append(swing_row(d.name, r, corr, who))

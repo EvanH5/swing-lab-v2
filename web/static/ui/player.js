@@ -12,7 +12,7 @@ function swingChartCfg(sw, pts, extra = {}) {
   const peak = peakOf(sw, pts);
   const rel = (t) => t - peak;
   const ymax = Math.max(400, ...pts.map((p) => p[1])) * 1.08;
-  const end = pts.length ? pts[pts.length - 1][0] : 2500;
+  const end = pts.until ?? (pts.length ? pts[pts.length - 1][0] : 2500);
   let x0 = rel(0), x1 = rel(end);
   if (extra.xRange) { x0 = Math.min(x0, extra.xRange[0]); x1 = Math.max(x1, extra.xRange[1]); }
   const bands = [], markers = [];
@@ -47,8 +47,8 @@ class Player {
     this.pts = pts; this.sw = sw; this.video = video; this.pick = pick; this.ft = frameTimes; this.onTime = onTime;
     this.peak = peakOf(sw, pts);
     this.t0 = pts.length ? pts[0][0] : 0;
-    this.t1 = pts.length ? pts[pts.length - 1][0] : 2500;
-    this.playing = false; this.raf = 0;
+    this.t1 = pts.until ?? (pts.length ? pts[pts.length - 1][0] : 2500);       // until: the replay goes on past the curve
+    this.playing = false; this.raf = 0; this.vfc = 0;
     this.stepMs = 5;
     this.pace = null;                                    // without a video: speed factor at time t (slow at impact)
     this.subs = new Set(); this.stateSubs = new Set();   // extra listeners (media panel, thin curve, large curve)
@@ -120,12 +120,24 @@ class Player {
     if (this.video) {
       this.video.playbackRate = Math.min(16, Math.max(0.0625, this.speed * this.slow));
       this.video.play().catch(() => this.stopLoop());
-      const loop = () => {
-        if (!this.playing) return;
-        this.emit(this.sensorOfTime(this.video.currentTime));
+      if (this.video.requestVideoFrameCallback) {
+        // the playhead follows the picture on the screen: video.currentTime runs behind it while a clip plays, so impact was marked late.
+        // The last picture can come just after the pause: that is the one left standing.
+        const shown = (_, m) => {
+          this.vfc = 0;
+          this.emit(this.sensorOfTime(m.mediaTime));
+          if (this.playing) this.vfc = this.video.requestVideoFrameCallback(shown);
+        };
+        this._offFrame();
+        this.vfc = this.video.requestVideoFrameCallback(shown);
+      } else {
+        const loop = () => {
+          if (!this.playing) return;
+          this.emit(this.sensorOfTime(this.video.currentTime));
+          this.raf = requestAnimationFrame(loop);
+        };
         this.raf = requestAnimationFrame(loop);
-      };
-      this.raf = requestAnimationFrame(loop);
+      }
     } else {
       let last = performance.now();
       const loop = (now) => {
@@ -151,7 +163,8 @@ class Player {
     if (this.video) this.seek(this.sensorOfFrame(Math.round(this.frameOfSensor(this.t)) + dir));
     else this.seek(Math.round(this.t / this.stepMs) * this.stepMs + dir * this.stepMs);
   }
-  destroy() { this.pause(); }
+  _offFrame() { if (this.vfc) { this.video.cancelVideoFrameCallback(this.vfc); this.vfc = 0; } }
+  destroy() { this.pause(); if (this.video) this._offFrame(); }
 }
 
 /** The swing's synced video, if it has one: {pick, frameTimes, videoEl} (all null without a video). */

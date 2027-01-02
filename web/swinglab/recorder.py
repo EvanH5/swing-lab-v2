@@ -8,6 +8,7 @@ import time
 
 from .common import HERE, RAW, ROOT, VAULT, num, session_logger
 from .clubs import board_settings
+from . import tee
 from .library import BIN_MS_PROFILE, MAX_RATE_DPS_V2, read_profile
 from board_link import BoardDetector, SerialLink
 from stream_logger import extract_packets  # same packet parser as the raw launcher
@@ -120,6 +121,11 @@ class Recorder:
             self.emit("logger", line)
 
     def emit(self, kind, text="", **extra):
+        if kind == "swing":                                 # recorded and saved, over USB or Bluetooth
+            try:
+                tee.recorded(extra["session"], extra["swing"], extra.get("impact_wall_ms"))
+            except Exception as e:                          # never in the way of recording
+                self.emit("logger", f"The tee height wasn't kept for this swing: {e}")
         with self.cond:
             ev = {"i": self.base + len(self.events), "t": time.time(), "kind": kind, "text": text}
             ev.update(extra)

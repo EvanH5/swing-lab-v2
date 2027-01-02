@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swing_lab_app/data/clips.dart';
 import 'package:swing_lab_app/data/mac_sync.dart';
 import 'package:swing_lab_app/data/swing_store.dart';
 import 'package:swing_lab_app/protocol/record.dart';
@@ -27,6 +28,20 @@ class FakeMac implements MacApi {
   final refuseUpload = <String>{}; // 422 at upload (the record fails the Mac's checks)
   final refuseSave = <String>{}; // {error} at commit (the logger can't save it)
   int uploads = 0;
+  final tees = <String, Object?>{}; // what it was told, by recording
+  bool old = false; // a Swing Lab from before the tee heights
+  Map<String, Object?> paths = {}; // what it says of the videos, by recording
+  final videos = <String, int>{}; // address -> bytes
+  int? failVideo; // the n-th video "drops"
+
+  @override
+  Future<MacReply> send(String path, File file, {String contentType = 'video/quicktime'}) async {
+    final q = Uri.parse('/$path').queryParameters;
+    if (videos.length + 1 == failVideo) throw const SocketException('connection lost');
+    if (!saved.values.any((p) => p.session == q['session'])) return const MacReply(400, {'error': 'unknown session'});
+    videos[path] = await file.length();
+    return MacReply(200, {'video': 'data/video/${q['session']}/swing_0${q['swing']}.${q['ext']}', 'frames': 0});
+  }
 
   @override
   Future<MacReply> call(String path, {List<int>? body, String contentType = 'application/json'}) async {
@@ -91,6 +106,24 @@ class FakeMac implements MacApi {
           out[h] = {...saved[h]!.toJson(), 'new': true};
         }
         return MacReply(200, {'ok': true, 'swings': out, 'sessions': newSessions});
+      case '/api/phone/tees' when !old:
+        final j = (jsonDecode(utf8.decode(body!)) as Map)['tees'] as Map;
+        final there = [
+          for (final h in j.keys)
+            if (saved.containsKey(h)) h,
+        ];
+        for (final h in there) {
+          tees[h] = j[h];
+        }
+        return MacReply(200, {'ok': true, 'saved': there});
+      case '/api/phone/paths' when !old:
+        final j = (jsonDecode(utf8.decode(body!)) as Map)['sha256'] as List;
+        return MacReply(200, {
+          'ok': true,
+          'paths': {
+            for (final h in j.where(saved.containsKey)) h: paths[h] ?? {'state': 'none'},
+          },
+        });
     }
     return const MacReply(403, {'error': 'refused'});
   }
@@ -122,6 +155,100 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
   const names = ['v2_ball_closed', 'v2_air_fast', 'v2_ball_tilted'];
+
+  test("the videos' paths come from the Mac, stay on the phone and go when the video does", () async {
+    final dir = await Directory.systemTemp.createTemp('swinglab_sync_');
+    try {
+      final store = await storeWith(dir, names), mac = FakeMac()..old = true;
+      final sync = MacSync(store: store, api: () => mac), s = store.swings;
+      expect(await sync.askPaths(), isFalse); // no swing there yet: nothing to ask
+      expect(mac.calls, isEmpty);
+      await sync.send();
+      expect(await sync.askPaths(), isFalse); // an older Swing Lab
+      mac.old = false;
+      mac.paths = {
+        s[0].sha256: {
+          'state': 'yes',
+          'path_deg': -3,
+          'error_deg': 1.1,
+          'place': [0.1, 0, 0.2],
+        },
+        s[1].sha256: {'state': 'reading'},
+        s[2].sha256: {'state': 'no', 'why': 'no turf mat in the picture'},
+      };
+      expect(await sync.askPaths(), isTrue);
+      expect(s[0].videoPath, (state: 'yes', deg: -3.0, pm: 1.1, why: null, place: (0.1, 0.0, 0.2)));
+      expect(s[1].videoPath?.state, 'reading');
+      final again = SwingStore(dir);
+      await again.load(); // kept through a restart, but not that it was being read
+      expect(again.swings.map((e) => e.videoPath), [s[0].videoPath, null, s[2].videoPath]);
+      mac.old = true; // it doesn't answer for a while
+      expect(await sync.askPaths([s[1]]), isTrue);
+      mac.old = false;
+      mac.paths = {
+        s[1].sha256: {'state': 'yes', 'path_deg': 'x', 'error_deg': 1},
+      };
+      expect(await sync.askPaths(), isFalse);
+      expect(s.map((e) => e.videoPath), [null, null, null]);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+
+  test('where the Mac saw the hit in a video, its mark goes, and it is kept', () async {
+    final dir = await Directory.systemTemp.createTemp('swinglab_sync_');
+    try {
+      final store = await storeWith(dir, names), mac = FakeMac(), clips = ClipStore(Directory('${dir.path}/clips'));
+      await clips.load();
+      final e = store.swings[1], at = DateTime(2026, 12, 31), name = Clip.nameFor(at, 'front', clipKey(e));
+      await File('${clips.dir.path}/$name').writeAsString('clip');
+      await clips.add(Clip(name, 'front', at, 3.4, swing: clipKey(e), hit: 2.31, hitBy: 'clock'));
+      final sync = MacSync(store: store, api: () => mac, clips: clips);
+      await sync.send();
+      mac.paths = {
+        e.sha256: {'state': 'no', 'why': 'no turf mat in the picture', 'front_ms': 2298.5},
+      };
+      expect(await sync.askPaths(), isFalse);
+      final again = ClipStore(clips.dir);
+      await again.load();
+      expect([again.all.single.hit, again.all.single.hitBy], [2.2985, 'picture']);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+
+  test(
+    'tee heights go to the Mac once their swing is there, again when changed, and wait for a Mac that knows them',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('swinglab_sync_');
+      try {
+        final store = await storeWith(dir, names), mac = FakeMac()..old = true;
+        final sync = MacSync(store: store, api: () => mac), s = store.swings;
+        await store.setTee([s[0], s[2]], 1.5);
+        await sync.sendTees(); // no swing there yet: nothing to say
+        expect(mac.calls, isEmpty);
+        await sync.send();
+        await sync.sendTees();
+        expect(store.teesDue, [s[0], s[2]]); // an older Swing Lab
+        final again = SwingStore(dir);
+        await again.load(); // kept through a restart
+        expect(again.swings.map((e) => (e.teeIn, e.teeDue)), [(1.5, true), (null, false), (1.5, true)]);
+        mac.old = false;
+        await sync.sendTees();
+        expect(store.teesDue, isEmpty);
+        expect(mac.tees, {s[0].sha256: 1.5, s[2].sha256: 1.5});
+        await store.setTee([s[0]], null);
+        await store.setTee([s[1], s[2]], 0);
+        mac.calls.clear();
+        await sync.sendTees();
+        expect(mac.tees, {s[0].sha256: null, s[1].sha256: 0, s[2].sha256: 0});
+        await sync.sendTees();
+        expect(mac.calls, ['/api/phone/tees']); // nothing left
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    },
+  );
 
   test('sends every unsent swing once, marks where the Mac saved it, and a repeat sends nothing', () async {
     final dir = await Directory.systemTemp.createTemp('swinglab_sync_');
@@ -407,6 +534,8 @@ void main() {
 
 /// Pings whose round trip alternates fast / slow; the Mac's clock is 200 ms ahead.
 class _Pings implements MacApi {
+  @override
+  Future<MacReply> send(String path, File file, {String contentType = 'video/quicktime'}) => throw UnimplementedError();
   int step = 5, i = 0, last = 0;
   @override
   Future<MacReply> call(String path, {List<int>? body, String contentType = 'application/json'}) async {

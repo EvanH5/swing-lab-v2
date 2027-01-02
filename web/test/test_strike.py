@@ -138,6 +138,9 @@ class Strike(unittest.TestCase):
         self.assertAlmostEqual(r["pm"]["toe"], 3.0, delta=0.3)                # sd 1 of five marks: 3.0 x, not 2 x
         mark(5, 5, -2)                                                   # said again: replaced, not added
         self.assertEqual(self.ask(6)["marks"], 5)
+        c = strike.correction()                                              # one distance is never tighter than either way alone
+        self.assertGreaterEqual(c["within"], max(c["left"].values()))
+        self.assertLess(c["within"], 1.5 * max(c["left"].values()))
         self.assertEqual(strike.save_mark(dict(session=self.name, swing=5, remove=True)), {"ok": True, "marks": 4})
         self.assertIsNone(self.ask(5)["mark"])
         self.assertFalse(strike.save_mark(dict(session=self.name, swing=99, toe=0, high=0))["ok"])

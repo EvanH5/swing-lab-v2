@@ -106,6 +106,12 @@ class PhoneSyncEndToEnd(unittest.TestCase):
         log = (phone_dir / "serial.log").read_text()
         self.assertIn("# phone sync: E2E phone app, clock offset", log)
         self.assertEqual(log.count(" # record board_swing_id="), 3)
+        self.assertEqual([(r["session"], r["swing"], r["tee_in"]) for r in tps.read_rows(self.proj / "data" / "tee_heights.csv")],
+                         [(name, "1", "1.4"), (name, "2", "0")])
+        table, = (self.proj / "data" / "lab_tests").glob("*.csv")      # the Lab's test sheet, beside the swings it names
+        tests = tps.read_rows(table)
+        self.assertEqual([(r["test"], r["session"], r["swing"]) for r in tests], [("Club speed", name, str(i)) for i in (1, 2, 3)])
+        self.assertEqual([r["rapsodo_mph"] for r in tests], ["61.5", "", ""])
 
 
 def tearDownModule():

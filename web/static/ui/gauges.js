@@ -22,12 +22,17 @@ function dial(v, top, step, goal) {
     ticks.map((x) => { const [a, b] = xy(110, 104, 66, A(x)); return `<text x="${a.toFixed(1)}" y="${(b + 5).toFixed(1)}">${f0(x)}</text>`; }).join("") +
     `<g class="g-needle" style="--a:${A(v).toFixed(2)}deg"><path d="M110 104V56"/></g><circle cx="110" cy="104" r="5.5" class="g-hub"/>`);
 }
-/** The clubface from above, the target straight up: closed (+) turns left. Drawn 6 times the real angle, or it wouldn't show. */
+/** The clubhead from above, the target straight up: closed (+) turns it left. The colored slice is how far it is turned, drawn 4 times
+ *  larger, or it wouldn't show; the side it turned to is named in bold; the green ticks are the goal. The
+ *  hosel is on the left, where a right-handed player stands. */
 function faceArt(v, tol) {
-  const k = 6;
-  return svg(`<path d="M110 112L${pt(110, 112, 100, -tol * k)}A100 100 0 0 1 ${pt(110, 112, 100, tol * k)}Z" class="g-wedge"/><path d="M110 112V6" class="g-target"/>` +
-    `<text x="36" y="30">closed</text><text x="184" y="30">open</text><g class="g-needle g-face" style="--a:${(clamp(-v, -8, 8) * k).toFixed(2)}deg">` +
-    `<path d="M110 104V22" class="g-aim"/><path d="m103 31 7-13 7 13Z" class="g-tip"/><path d="M80 106h52q9 0 9 6 0 9-14 11l-40 2q-14 0-14-10 0-9 7-9Z" class="g-head"/></g>`);
+  const k = 4, a = clamp(-v, -15, 15) * k, side = Math.abs(v) < 0.05 ? "" : v > 0 ? "closed" : "open", R = 96, c = [110, 112];
+  const tick = (x) => `<path d="M${pt(...c, R - 7, x)}L${pt(...c, R + 5, x)}" class="g-face-goal"/>`;
+  return svg(`<path d="M110 112V8" class="g-target"/>` + (side ? `<path d="M110 112L${pt(...c, R - 14, Math.min(0, a))}A${R - 14} ${R - 14} 0 0 1 ${pt(...c, R - 14, Math.max(0, a))}Z" class="g-turn"/>` : "") +
+    tick(-tol * k) + tick(tol * k) +
+    ["closed", "open"].map((w, i) => `<text x="${i ? 212 : 8}" y="84" class="${i ? "r" : "l"}${w === side ? " g-side" : ""}">${i ? `${w} ›` : `‹ ${w}`}</text>`).join("") +
+    `<g class="g-needle g-face" style="--a:${a.toFixed(2)}deg"><path d="M110 98V28" class="g-aim"/><path d="m102 30 8-15 8 15Z" class="g-tip"/>` +
+    `<path d="M166 103H70q-12 0-12 9 0 8 12 9l78 7q24 1 24-13 0-12-6-12Z" class="g-head"/><path d="M167 103.5H69" class="g-edge"/><circle cx="66" cy="112" r="8" class="g-hosel"/></g>`);
 }
 /** Backswing and downswing to scale, and where they'd meet at the goal tempo. */
 function tempoArt(back, down, goals) {

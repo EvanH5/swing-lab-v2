@@ -167,6 +167,9 @@ def upload_target(q):
         if not p:
             return None, "unknown raw capture"
         base = VIDEO / "raw" / (p.stem.replace(" ", "_") + ("" if swing == 1 else f"_swing{swing}"))
+    elif q.get("shot"):                          # a shot with any club, for the shot video (shotvideo.py)
+        from .shotvideo import shot_target
+        return shot_target(ext), None
     else:
         return None, "no swing given"
     target, n = base.with_suffix(ext), 2

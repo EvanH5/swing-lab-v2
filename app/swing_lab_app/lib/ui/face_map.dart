@@ -16,17 +16,19 @@ const _wide = 122.0, _tall = 75.0, _midX = 48.0, _midY = 46.0;
 class FaceHit {
   final double toe, high;
   final bool tee;
+  final bool shaky; // the club is less sure of it: drawn faint
   final int? n; // the swing's number, written in the dot
-  const FaceHit(this.toe, this.high, {this.tee = false, this.n});
+  const FaceHit(this.toe, this.high, {this.tee = false, this.shaky = false, this.n});
 }
 
-/// [hits]: small dots, or with [pm] one spot with the area it may really be in (mm). [onTap]: which one was tapped.
+/// [hits]: small dots, or with [one] a single spot, larger, and round it the area it may really be in ([pm]: mm toward the toe and up). [onTap]: which one was tapped.
 class FaceMap extends StatelessWidget {
   final List<FaceHit> hits;
-  final double? pm;
+  final bool one;
+  final (double, double)? pm;
   final String label;
   final ValueChanged<int>? onTap;
-  const FaceMap({super.key, required this.hits, required this.label, this.pm, this.onTap});
+  const FaceMap({super.key, required this.hits, required this.label, this.one = false, this.pm, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +69,7 @@ class FaceMap extends StatelessWidget {
                               gaplessPlayback: true,
                               filterQuality: FilterQuality.medium,
                             ),
-                            CustomPaint(painter: _Hits(hits, pm, t, MediaQuery.textScalerOf(context))),
+                            CustomPaint(painter: _Hits(hits, one, pm, t, MediaQuery.textScalerOf(context))),
                           ],
                         ),
                       );
@@ -93,14 +95,55 @@ class FaceMap extends StatelessWidget {
   }
 }
 
+/// The face to put a mark on: a tap (or a finger dragged) gives the spot in mm from the middle.
+class FacePick extends StatelessWidget {
+  final (double, double)? spot; // toe, high
+  final void Function(double toe, double high) onPick;
+  const FacePick({super.key, required this.spot, required this.onPick});
+
+  static (double, double) _onPicture(double toe, double high) =>
+      (toe.clamp(_midX - _wide, _midX).roundToDouble(), high.clamp(_midY - _tall, _midY).roundToDouble());
+
+  /// The spot moved by so many mm: a finger covers what it taps, so the last mm are done with buttons.
+  static (double, double) moved((double, double) spot, double toe, double high) =>
+      _onPicture(spot.$1 + toe, spot.$2 + high);
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final mm = box.maxWidth / _wide;
+          void at(Offset o) {
+            final (toe, high) = _onPicture(_midX - o.dx / mm, _midY - o.dy / mm);
+            onPick(toe, high);
+          }
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => at(d.localPosition),
+            onHorizontalDragUpdate: (d) => at(d.localPosition),
+            child: FaceMap(
+              hits: [if (spot != null) FaceHit(spot!.$1, spot!.$2)],
+              label: 'The clubface. Tap where the marker print is.',
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
 Offset _at(FaceHit p, double mm) => Offset((_midX - p.toe) * mm, (_midY - p.high) * mm);
 
 class _Hits extends CustomPainter {
   final List<FaceHit> hits;
-  final double? pm;
+  final bool one;
+  final (double, double)? pm;
   final SL t;
   final TextScaler scaler;
-  _Hits(this.hits, this.pm, this.t, this.scaler);
+  _Hits(this.hits, this.one, this.pm, this.t, this.scaler);
 
   @override
   void paint(Canvas c, Size s) {
@@ -116,18 +159,18 @@ class _Hits extends CustomPainter {
       c.drawLine(o - Offset(4 * mm, 0), o + Offset(4 * mm, 0), p);
       c.drawLine(o - Offset(0, 4 * mm), o + Offset(0, 4 * mm), p);
     }
-    final one = pm != null, r = one ? 3.6 * mm : math.max(8.0, 2.7 * mm);
+    final r = one ? 3.6 * mm : math.max(8.0, 2.7 * mm);
     final edge = Paint()
       ..color = t.night ? const Color(0xFF14110A) : Colors.white
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6;
     for (final h in hits) {
       final o = _at(h, mm);
-      if (one) {
-        c.drawCircle(o, pm! * mm, Paint()..color = t.pop.withValues(alpha: 0.22));
-        c.drawCircle(
-          o,
-          pm! * mm,
+      if (pm case (final toe, final high)) {
+        final area = Rect.fromCenter(center: o, width: 2 * toe * mm, height: 2 * high * mm);
+        c.drawOval(area, Paint()..color = t.pop.withValues(alpha: 0.22));
+        c.drawOval(
+          area,
           Paint()
             ..color = t.pop.withValues(alpha: 0.7)
             ..style = PaintingStyle.stroke
@@ -146,7 +189,8 @@ class _Hits extends CustomPainter {
             ..strokeWidth = 2.4,
         );
       } else {
-        c.drawCircle(o, r, Paint()..color = t.pop);
+        // (faint: the paler color all through, so that its number still reads)
+        c.drawCircle(o, r, Paint()..color = h.shaky ? Color.lerp(t.pop, t.bg, 0.55)! : t.pop);
         c.drawCircle(o, r, edge);
       }
       if (h.n != null) {
@@ -155,7 +199,11 @@ class _Hits extends CustomPainter {
             text: '${h.n}',
             style: t.text(
               r * (h.n! > 9 ? 1.0 : 1.2),
-              color: h.tee ? t.pop : t.popInk,
+              color: h.tee
+                  ? t.pop
+                  : h.shaky
+                  ? t.ink
+                  : t.popInk,
               weight: FontWeight.w700,
               height: 1,
             ),
@@ -168,7 +216,7 @@ class _Hits extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _Hits o) => o.hits != hits || o.t != t || o.pm != pm;
+  bool shouldRepaint(covariant _Hits o) => o.hits != hits || o.t != t || o.pm != pm || o.one != one;
 }
 
 /// Builds with the contacts of [swings] (in their order), or null while they are being worked out.
@@ -243,23 +291,40 @@ class ContactOne extends StatelessWidget {
       );
     }
     final words = spotWords(s.toe!, s.high!);
+    final within = s.sure ? '±${math.max(s.pmToe, s.pmHigh).toStringAsFixed(0)} mm' : 'less sure than usual';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(strikeVerdict(s.offMiddle), style: t.text(18, weight: FontWeight.w600)),
         const SizedBox(height: 12),
         FaceMap(
-          hits: [FaceHit(s.toe!, s.high!, tee: s.what == 'tee')],
-          pm: strikePm,
+          hits: [FaceHit(s.toe!, s.high!, tee: s.what == 'tee', shaky: !s.sure)],
+          one: true,
+          pm: s.sure ? (s.pmToe, s.pmHigh) : null,
           label: 'The clubface. The hit was $words.',
         ),
         const SizedBox(height: 14),
         if (brief)
+          Text('${words[0].toUpperCase()}${words.substring(1)} (estimate, $within).', style: t.quiet(15))
+        else if (s.jolt) ...[
+          Facts(size: 36, [
+            (s.offMiddle.toStringAsFixed(0), 'mm', 'from the middle'),
+            (s.toe!.abs().toStringAsFixed(0), 'mm', s.toe! < 0 ? 'toward the heel' : 'toward the toe'),
+            (s.high!.abs().toStringAsFixed(0), 'mm', s.high! < 0 ? 'low' : 'high'),
+          ]),
+          const SizedBox(height: 14),
+          if (s.missed) ...[
+            Text('The club itself missed this hit. The recording shows it.', style: t.text(15.5)),
+            const SizedBox(height: 8),
+          ],
           Text(
-            '${words[0].toUpperCase()}${words.substring(1)} (estimate, ±${strikePm.toStringAsFixed(0)} mm).',
-            style: t.quiet(15),
-          )
-        else ...[
+            'An estimate from the jolt the 320 g sensor felt. '
+            '${s.sure ? 'The shaded area is how far off it may be: ±${s.pmToe.toStringAsFixed(0)} mm toward toe or heel, '
+                      '±${s.pmHigh.toStringAsFixed(0)} mm up or down.' : "This one is less sure: the jolt doesn't look much like the model's."}'
+            ' On 40 marked hits it was typically 6 to 9 mm off; low hits often read too close to the middle.',
+            style: t.quiet(14),
+          ),
+        ] else ...[
           Facts(size: 36, [
             (s.offMiddle.toStringAsFixed(0), 'mm', 'from the middle'),
             (
@@ -332,7 +397,13 @@ class ContactDay extends StatelessWidget {
           FaceMap(
             hits: [
               for (final i in at)
-                FaceHit(all[i].toe!, all[i].high!, tee: all[i].what == 'tee', n: at.length > 16 ? null : numbers[i]),
+                FaceHit(
+                  all[i].toe!,
+                  all[i].high!,
+                  tee: all[i].what == 'tee',
+                  shaky: !all[i].sure,
+                  n: at.length > 16 ? null : numbers[i],
+                ),
             ],
             label: 'The clubface with ${count(p.hits, 'hit')}, on average $mean',
             onTap: (k) => onOpen(at[k]),
@@ -345,9 +416,17 @@ class ContactDay extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'By how heavy each hit felt: $felt.'
+            '${felt.isEmpty ? '' : 'By how heavy each hit felt: $felt. '}'
+            '${p.jolts == 0 ? '' : '${p.jolts == p.hits
+                          ? 'These spots are estimates'
+                          : p.jolts == 1
+                          ? 'One spot is an estimate'
+                          : '${p.jolts} spots are estimates'} from the jolt the 320 g sensor felt. '
+                      '${p.shaky == 0 ? '' : 'The club is less sure of the ${p.shaky} faint ${p.shaky == 1 ? 'one' : 'ones'}. '}'
+                      'On 40 marked hits they were typically 6 to 9 mm off; low hits often read too close to the middle.'}'
             '${p.lost > 0 ? ' ${count(p.lost, 'more hit')} couldn\'t be placed.' : ''}'
-            ' Tap a hit to open its swing. Good to about ${strikePm.toStringAsFixed(0)} mm in simulated hits; no real hit has checked it yet.',
+            ' Tap a hit to open its swing.'
+            '${p.jolts == p.hits ? '' : ' ${p.jolts == 0 ? 'Good' : 'The other spots are good'} to about ${strikePm.toStringAsFixed(0)} mm in simulated hits; no real hit has checked it yet.'}',
             style: t.quiet(14),
           ),
         ],

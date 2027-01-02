@@ -11,6 +11,7 @@ import { S, refreshSessions, swingHref } from "../core/state.js";
 import { finishButton, followEvents, keepAwake, startSession } from "../live/recorder.js";
 import { verdict } from "../tips.js";
 import { setRecDot } from "../ui/shell.js";
+import { teeNext } from "../ui/tee.js";
 import { clubPicker } from "../ui/clubpicker.js";
 import { goalRow, onGoal, speedOf, tempoOf } from "../ui/goalrows.js";
 import { openSheet } from "../ui/sheet.js";
@@ -71,7 +72,7 @@ async function pageLive(main, st) {
     h("div", { class: "live-main" },
       h("div", { class: "live-read" }, heroLabel, h("div", { class: "hero" }, heroNum, heroUnit)), ring),
     heroBody, listHost,
-    h("div", { class: "live-foot" }, cancel, h("a", { class: "btn", href: "#/lab/record" }, "All controls (Lab)"), err))));
+    h("div", { class: "live-foot" }, cancel, h("a", { class: "btn", href: "#/lab/record" }, "All controls (Lab)"), h("span", { class: "row" }, h("span", { class: "small" }, "Next balls"), teeNext()), err))));
 
   const setState = (kind, text) => {
     const s = STATE[kind] || ["ready", text];
@@ -156,6 +157,7 @@ async function startRecordingSheet() {
   const body = h("div", { class: "start-form" },
     problems.map((p) => h("div", { class: "note warn", style: "margin-bottom:10px" }, p)),
     h("div", { class: "field" }, "Club", club.el),
+    h("div", { class: "field", style: "margin-top:12px" }, "Ball on a tee", teeNext()),
     h("label", { class: "field", style: "margin-top:12px" }, "Board", port),
     h("p", { class: "muted small", style: "margin:12px 0 0" }, "Adds the session to the vault's Session log and a test-log row, like the launcher. Notes, raw capture and the cameras are on Lab · Record."),
     msg);

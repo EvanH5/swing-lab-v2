@@ -2,7 +2,7 @@
 // differences drawn; then up to eight swings' rotation curves lined up, their numbers, and the picker. The first two
 // picked are A and B. With nothing in the address it opens on the latest swing against the best one with that club.
 import { api } from "../core/api.js";
-import { getProfile, getV2Raw } from "../core/data.js";
+import { curvePoints, getProfile, getV2Raw } from "../core/data.js";
 import { h } from "../core/dom.js";
 import { clubName, f0, f1, f2, fmtDay, isNum, peakRate, sg1 } from "../core/fmt.js";
 import { S, dayName, swingHref } from "../core/state.js";
@@ -86,7 +86,7 @@ async function pageCompare(main, query) {
   const curveOf = async (x) => {
     if (canShow(x)) {
       const raw = await getV2Raw(x.session, x.swing);
-      if (raw.available) return { sw: { ...x, tempo_start_ms: raw.events.takeaway, tempo_top_ms: raw.events.top, tempo_peak_ms: raw.events.impact }, pts: raw.points.map((r) => [r[0], r[4]]), exact: true };
+      if (raw.available) return { sw: { ...x, tempo_start_ms: raw.events.takeaway, tempo_top_ms: raw.events.top, tempo_peak_ms: raw.events.impact }, pts: curvePoints(raw), exact: true };
     }
     return { sw: x, pts: await getProfile(x.session, x.swing), exact: false };
   };
@@ -138,7 +138,7 @@ async function pageCompare(main, query) {
     document.addEventListener("keydown", key);
     mine.push(() => document.removeEventListener("keydown", key));
     stage.style.minHeight = "";
-    note.textContent = both ? "Both clubs' rotation is measured; the hands move on a model, so how far apart the two paths are is approximate." : "Only v2 swings with a raw capture can be drawn in 3D, so these two play as curves.";
+    note.textContent = both ? "Both clubs' rotation is measured, but their place drifts (at a hit it is brought back to the ball, without one it is a few inches off), so how far apart the two paths are is approximate." : "Only v2 swings with a raw capture can be drawn in 3D, so these two play as curves.";
     if (!both) return;
     pane.append(h("div", { class: "media-empty" }, "Loading both swings…"));
     let building = 0;
@@ -151,7 +151,7 @@ async function pageCompare(main, query) {
         if (!oa.available || !ob.available) throw new Error("no raw swing saved for one of them");
         const { makeReplay3D } = await import("../replay/replay3d.js");
         if (stale()) return;
-        r = await makeReplay3D(oa, { events: oa.events, t: player.t, color: A });
+        r = await makeReplay3D({ ...oa, after: null }, { events: oa.events, t: player.t, color: A });
         if (stale()) { r.dispose(); return; }
         r.setGhost(ob, B); r.setAddress(false); r.preset(cam);
       } catch (e) {

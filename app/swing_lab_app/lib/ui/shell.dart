@@ -1,20 +1,33 @@
 // The frame around every page, as on the website at phone width: the top bar (flag and "Swing Lab", the look switch,
-// settings) and the bottom tab bar (Today, Swings, Progress, Club).
+// settings) and the bottom tab bar (Today, Swings, Progress, Lab, Club).
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../camera/screen.dart';
+import '../camera/slowmo_camera.dart';
+import '../data/clips.dart';
 import '../data/club_link.dart';
+import '../data/filmer.dart';
+import '../data/lab_store.dart';
+import '../data/lab_sync.dart';
 import '../data/mac_sync.dart';
+import '../data/paths.dart';
 import '../data/strikes.dart';
 import '../logic/days.dart';
 import '../logic/goals.dart';
+import '../logic/lab_tests.dart';
 import 'icons.dart';
 import 'pages/club_page.dart';
+import 'pages/lab_page.dart';
 import 'pages/progress_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/swing_page.dart';
 import 'pages/swings_page.dart';
 import 'pages/today_page.dart';
+import 'share.dart';
 import 'tokens.dart';
 import 'widgets.dart';
 
@@ -25,21 +38,133 @@ class AppModel extends ChangeNotifier {
   final Prefs prefs;
   MacPairing? pairing;
   late final MacSync sync;
+  late final ClipSync clipSync;
+
+  /// The videos on this phone, and the camera that makes them (null: this phone has none the app can use).
+  final ClipStore clips;
+  late final Filmer? filmer;
 
   /// Where each swing met the ball (worked out from its recording when a page asks).
   late final strikes = Strikes(link.store);
-  AppModel(this.link, this.prefs, {this.pairing, MacApi? Function()? api}) {
-    sync = MacSync(store: link.store, api: api ?? () => pairing == null ? null : HttpMacApi.forPairing(pairing!));
+  late final paths = Paths(link.store);
+
+  /// The Lab's test day, and sending its sheet to the Mac.
+  final LabStore lab;
+  late final LabSync labSync;
+  AppModel(
+    this.link,
+    this.prefs, {
+    this.pairing,
+    MacApi? Function()? api,
+    ClipStore? clips,
+    SlowMoCamera? camera,
+    LabStore? lab,
+  }) : clips = clips ?? ClipStore(Directory('${link.store.dir.path}/clips')),
+       lab = lab ?? LabStore(Directory('${link.store.dir.path}/lab'), link.store) {
+    filmer = camera == null ? null : Filmer(camera: camera, link: link, clips: this.clips);
+    final to = api ?? () => pairing == null ? null : HttpMacApi.forPairing(pairing!);
+    sync = MacSync(
+      store: link.store,
+      api: to,
+      clips: this.clips,
+      groupOf: (e) => labTest(this.lab.run?.swings.where((s) => s.sha == e.sha256).firstOrNull?.test)?.title,
+    );
+    clipSync = ClipSync(store: link.store, clips: this.clips, api: to);
+    labSync = LabSync(
+      lab: this.lab,
+      strikes: strikes,
+      clips: this.clips,
+      api: to,
+      phone: () => pairing?.name ?? phoneName(),
+    );
+    this.lab.addListener(_labChanged);
+    link.addListener(_linkChanged);
+    link.arrivals.listen((_) => stayAwake());
+    link.store.addListener(paths.rereadAll);
+    unawaited(paths.rereadAll());
+    _labChanged();
+  }
+
+  LabTest? _was;
+
+  void _labChanged() {
+    final t = lab.active;
+    if (t == _was) return;
+    _was = t;
+    link.armFor = t?.armFor;
+    t == null ? _letSleep() : stayAwake();
+  }
+
+  bool _armedWas = false;
+
+  void _linkChanged() {
+    final st = link.status;
+    if (link.state == LinkState.connected && st != null && link.receiving == null && lab.active != null) {
+      unawaited(lab.clubSeen(st.newestId, st.unsent));
+    }
+    if (link.armed && !_armedWas) stayAwake();
+    _armedWas = link.armed;
+  }
+
+  Timer? _awake;
+
+  /// While a test is going, the phone's screen and the club stay on: for half an hour from the last thing that happened.
+  void stayAwake() {
+    if (lab.active == null) return;
+    const long = Duration(minutes: 30);
+    link.awakeUntil = DateTime.now().add(long);
+    if (_awake == null) unawaited(keepScreenOn(true));
+    _awake?.cancel();
+    _awake = Timer(long, _letSleep);
+  }
+
+  void _letSleep() {
+    link.awakeUntil = null;
+    if (_awake != null) unawaited(keepScreenOn(false));
+    _awake?.cancel();
+    _awake = null;
+  }
+
+  /// Everything of the test day to the Mac, one kind after the other: swings, videos, then the sheet that names them.
+  /// Each says in its own message how it went. True when the Mac has it all.
+  Future<bool> sendTests() async {
+    try {
+      await sync.retryRefused();
+      await clipSync.retryRefused();
+      await sync.send();
+    } catch (_) {
+      return false; // sync.message says why
+    }
+    await sync.sendTees();
+    await clipSync.send();
+    final sheet = await labSync.send();
+    unawaited(sync.askPaths());
+    return sheet && link.store.unsent.isEmpty && clipSync.unsent.isEmpty;
   }
 
   /// Anything a page shows changed: the preferences, the club, the swings, the sending.
-  late final Listenable changes = Listenable.merge([this, link, link.store, sync]);
+  late final Listenable changes = Listenable.merge([
+    this,
+    link,
+    link.store,
+    sync,
+    clips,
+    ?filmer,
+    clipSync,
+    lab,
+    labSync,
+  ]);
 
   /// Sends the swings the Mac doesn't have, quietly, unless the player turned that off. Not while the club is in
   /// use: every send makes a new session on the Mac, so a practice goes when it's over.
   Future<void> sendIfWanted() async {
     bool wanted() => prefs.autoSend && !link.running;
-    if (wanted()) await sync.sendQuietly(wanted: wanted);
+    if (!wanted()) return;
+    await sync.sendQuietly(wanted: wanted);
+    if (wanted()) await sync.sendTees();
+    await clipSync.send(wanted: () => wanted() && prefs.sendVideos);
+    if (wanted() && !labSync.upToDate && sync.api() != null) await labSync.send();
+    await sync.askPaths();
   }
 
   /// Paired with a Mac (or [p] null: forgotten). Pairing again also gives refused swings another try.
@@ -50,6 +175,7 @@ class AppModel extends ChangeNotifier {
     } else {
       await p.save();
       await sync.retryRefused();
+      await clipSync.retryRefused();
     }
     notifyListeners();
   }
@@ -162,11 +288,11 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-/// Developer screenshots only (`--dart-define=SWINGLAB_DEMO_PAGE=today|swings|progress|club|swing|settings`).
+/// Developer screenshots only (`--dart-define=SWINGLAB_DEMO_PAGE=today|swings|progress|lab|club|swing|settings`).
 const _demoPage = String.fromEnvironment('SWINGLAB_DEMO_PAGE');
 
 class _ShellState extends State<Shell> {
-  int tab = const {'swings': 1, 'progress': 2, 'club': 3}[_demoPage] ?? 0;
+  int tab = const {'swings': 1, 'progress': 2, 'lab': 3, 'club': 4}[_demoPage] ?? 0;
 
   @override
   void initState() {
@@ -191,9 +317,16 @@ class _ShellState extends State<Shell> {
       TodayPage(model: m, goTab: (i) => setState(() => tab = i)),
       SwingsPage(model: m),
       ProgressPage(model: m),
+      LabPage(model: m, onSettings: openSettings),
       ClubPage(model: m),
     ];
-    const tabs = [(SLIcon.flag, 'Today'), (SLIcon.list, 'Swings'), (SLIcon.chart, 'Progress'), (SLIcon.club, 'Club')];
+    const tabs = [
+      (SLIcon.flag, 'Today'),
+      (SLIcon.list, 'Swings'),
+      (SLIcon.chart, 'Progress'),
+      (SLIcon.lab, 'Lab'),
+      (SLIcon.club, 'Club'),
+    ];
     return Scaffold(
       appBar: topBar(context, model: m, onGear: openSettings, onMac: widget.onOpenMac),
       body: Column(

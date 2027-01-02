@@ -16,7 +16,7 @@ function loadVSync() {
   if (!_vsync) _vsync = new Promise((res, rej) => { const el = h("script", { src: "/vsync.js" }); el.onload = res; el.onerror = () => rej(new Error("could not load vsync.js")); document.head.append(el); });
   return _vsync;
 }
-const targetQs = (t) => (t.raw ? `raw=${encodeURIComponent(t.raw)}` : `session=${encodeURIComponent(t.session)}`) + `&swing=${t.swing}`;
+const targetQs = (t) => (t.shot ? "shot=1" : t.raw ? `raw=${encodeURIComponent(t.raw)}` : `session=${encodeURIComponent(t.session)}`) + `&swing=${t.swing || 1}`;
 
 function uploadVideo(file, target, onProgress) {
   return new Promise((res, rej) => {

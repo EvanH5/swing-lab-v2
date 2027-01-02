@@ -5,9 +5,10 @@
 //
 // The club frame (same as headmodel.py and the replay's club group): origin where the shaft axis meets
 // the ground, +Y the shaft (toward the grip), +Z the face direction square to the shaft, +X = Y × Z.
-// The club hangs from the middle of the hands, o.club.length_m above that origin. The sensor measures
-// only the club's rotation, so where the hands go comes from a model (handsModel: the lead arm swinging
-// from the chest in the club's address plane, the wrists hinging and releasing); it's illustrative.
+// The club hangs from the middle of the hands, o.club.length_m above that origin. Where they go: for a
+// calibrated club from the clubhead's measured way (o.head_at, swinglab/swingpath.py), which is brought back to
+// the ball at contact; else from a model (handsModel: the lead arm swinging from the chest in the club's
+// address plane, the wrists hinging and releasing), which is illustrative and brought back the same way.
 //
 // readouts() follows v2swing.cpp's impact geometry: face + = closed (right-hander), loft and lie =
 // the face normal's and the shaft's angle above level, shaft lean + = grip ahead toward the target.
@@ -171,10 +172,32 @@ function handsModel(o) {
     A[i] = al;
     H[i] = add(mul(e1, ARM_M * (Math.cos(al) - 1)), mul(e2, ARM_M * Math.sin(al)));
   }
-  o._hands = { H, A, phi, e1, e2, hub: mul(e1, -ARM_M), arm_m: ARM_M };
+  const fc = faceCentre(o), face = (i) => toWorld(o, axesAt(o, o.q[i]), fc), at0 = face(0);
+  if (o.head_at) for (let i = 0; i < n; i++) H[i] = add(at0, o.head_at[i], mul(face(i), -1));
+  else if (ev.takeaway != null && ev.impact > ev.takeaway) {
+    // the model ends its swing beside the ball: what it misses by is taken out bit by bit from the takeaway on
+    const miss = add(H[imp], face(imp), mul(at0, -1));
+    for (let i = 0; i < n; i++) {
+      const u = Math.max(0, Math.min(1, (o.t_ms[i] - ev.takeaway) / (ev.impact - ev.takeaway)));
+      H[i] = add(H[i], mul(miss, -u * u * (3 - 2 * u)));
+    }
+  }
+  o._hands = { H, A, phi, e1, e2, hub: mul(e1, -ARM_M), arm_m: ARM_M, measured: !!o.head_at };
   return o._hands;
 }
-/** The modelled hands at time t (world, relative to the hands at address). */
+/** The track with the part after a hit joined on (o.after, an estimate: swinglab/after.py), and est_from: where that begins.
+ *  The club may put the hit a reading later than the last good one: up to there the club stays as it was measured. */
+function withAfter(o) {
+  const a = o.after;
+  if (!a || !o.head_at) return o;
+  const n = o.t_ms.length - 1, end = Math.max(o.t_ms[n], (o.events || {}).impact ?? 0), k = a.t_ms.findIndex((t) => t > end + 0.1);
+  if (k < 0 || end > o.t_ms[n] + 2) return o;
+  const hold = end > o.t_ms[n] ? [n] : [];
+  return { ...o, _hands: null, after: null, est_from: end, t_ms: [...o.t_ms, ...hold.map(() => end), ...a.t_ms.slice(k)],
+    q: [...o.q, ...hold.map((i) => o.q[i]), ...a.q.slice(k)], head_at: [...o.head_at, ...hold.map((i) => o.head_at[i]), ...a.head_at.slice(k)] };
+}
+
+/** The hands at time t (world, relative to the hands at address). */
 function handsAt(o, t) {
   const T = o.t_ms, H = handsModel(o).H;
   if (t <= T[0]) return H[0];
@@ -186,13 +209,15 @@ function handsAt(o, t) {
 }
 
 /** The face centre's path from t0 on (world, relative to the hands at address, the modelled hands'
- *  motion included) and its speed (m/s). fc: another point of the club to follow (club frame). */
-function headPath(o, t0, fc = faceCentre(o)) {
+ *  motion included) and its speed (m/s). fc: another point of the club to follow (club frame);
+ *  raise(axes, hands): how far the mat holds the club up. */
+function headPath(o, t0, fc = faceCentre(o), raise = null) {
   const H = handsModel(o).H, T = [], P = [], V = [];
   for (let i = 0; i < o.t_ms.length; i++) {
     if (o.t_ms[i] < t0) continue;
     T.push(o.t_ms[i]);
-    P.push(add(H[i], toWorld(o, axesAt(o, o.q[i]), fc)));
+    const a = axesAt(o, o.q[i]);
+    P.push(add(H[i], toWorld(o, a, fc), [0, 0, raise ? raise(a, H[i]) : 0]));
   }
   for (let i = 0; i < P.length; i++) {
     const a = Math.max(0, i - 2), b = Math.min(P.length - 1, i + 2);
@@ -202,4 +227,18 @@ function headPath(o, t0, fc = faceCentre(o)) {
   return { T, P, V };
 }
 
-export { DEG, axesAt, cross, dot, faceCentre, facePoint, handsAt, handsModel, headPath, loftedNormal, normalAt, qAt, qrot, readouts, toWorld, unit };
+/** The divot of a swing that was still going down at the ball and could reach the mat, or null (also when the ball's height, tee_in, isn't known): { start, length, width, depth } in metres along the way at impact, from where
+ *  the ball was met. Only after a hit (without one the sensor would have felt the ground) and from DOWN deg on: at hits, video had the club coming
+ *  down steeper than the sensor says, not flatter (swingpath.py). It is as long as the head stays below the ball's level, twice the way to the
+ *  lowest point. The depth is a guess for the look: the sensor can't tell it. */
+const DOWN = 2;
+/** The furthest that anything has come by each moment: the club swings back over the golfer, a divot stays. */
+const furthest = (X) => { let m = -Infinity; return X.map((x) => (m = Math.max(m, x))); };
+function divotOf(o) {
+  const d = o.descent_deg, low = o.low_point_in;
+  if (!o.hit || !(d >= DOWN) || !(low > 0) || !o.head_at || o.tee_in == null) return null;
+  if ((low * 0.0254 * Math.tan(d / DEG)) / 2 <= (o.rise_m || 0)) return null;      // from a tee: how far the head still comes down after the ball
+  return { start: 0.018, length: Math.min(0.2, Math.max(0.08, 2 * low * 0.0254)), width: 0.062, depth: Math.min(0.009, 0.004 + 0.0015 * (d - DOWN)) };
+}
+
+export { DEG, axesAt, cross, divotOf, dot, furthest, faceCentre, facePoint, handsAt, handsModel, headPath, loftedNormal, normalAt, qAt, qrot, readouts, toWorld, unit, withAfter };

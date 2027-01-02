@@ -1,9 +1,13 @@
 // Where on the face a swing met the ball or the tee, from what the hit did to the head: a Dart port of
 // web/swinglab/strike.py (read its header for how it works and how well), so the phone has the contact without the Mac.
 // The same numbers and the same model (assets/strike_model.json); test/strike_test.dart holds the two together.
-// SIMULATED so far: no real hit has checked it. The marks a player makes on the website stay there: this is the spot as felt.
+// SIMULATED so far. REAL hits upset the gyro, so a club with an alignment calibration is read by shock.dart instead: from the
+// 320 g sensor alone, also when the club missed the hit. How good those spots are stands there. The marks a player makes
+// on the website stay there: this is the spot as felt.
 import 'dart:convert';
 import 'dart:math' as math;
+
+import 'shock.dart';
 
 const _before = 20, _after = 8; // samples: the run-up that is carried on, and what is matched
 const _gyroMax = 3990.0, _highMax = 318.0; // deg/s, g: at its end the reading says nothing
@@ -55,11 +59,22 @@ class Located {
   const Located(this.toe, this.high, this.ns, this.contactMs, this.opened, this.openedMiddle, this.fit) : why = null;
   const Located.no(String this.why) : toe = 0, high = 0, ns = 0, contactMs = 0, opened = 0, openedMiddle = 0, fit = 0;
 
-  bool get onFace => toe >= -34 && toe <= 38 && high >= -24 && high <= 26;
+  bool get onFace => onSpot(toe, high);
+}
+
+/// mm from the middle: beyond this it wasn't met on the face.
+bool onSpot(double toe, double high) => toe >= -34 && toe <= 38 && high >= -24 && high <= 26;
+
+/// shock.dart's answer; one just past the edge, by no more than it is usually off, was met at the edge.
+Shock toEdge(Shock r) {
+  if (r.why != null || !r.sure) return r;
+  final toe = r.toe.clamp(-34.0, 38.0), high = r.high.clamp(-24.0, 26.0);
+  if ((toe - r.toe).abs() > r.toePm || (high - r.high).abs() > r.highPm) return r;
+  return Shock(toe, high, r.toePm, r.highPm, r.ns, r.contactMs, r.misfit, r.sure);
 }
 
 /// x of A x = y (small, symmetric), by elimination with pivots; null when it has no single answer.
-List<double>? _solve(List<List<double>> a, List<double> y) {
+List<double>? solve(List<List<double>> a, List<double> y) {
   final n = y.length;
   final m = [
     for (var i = 0; i < n; i++) [...a[i], y[i]],
@@ -99,7 +114,7 @@ List<double> _carryOn(List<double> ts, List<double> ys, List<double> at) {
     for (var i = 0; i < 3; i++)
       [for (var k = 0; k < ts.length; k++) ys[k] * math.pow(ts[k], i)].reduce((a, v) => a + v),
   ];
-  final c = _solve([
+  final c = solve([
     for (var i = 0; i < 3; i++) [for (var j = 0; j < 3; j++) s[i + j]],
   ], b)!;
   return [for (final t in at) c[0] + c[1] * t + c[2] * t * t];
@@ -194,7 +209,7 @@ Located locate(List<List<double>> rows, double impactMs, StrikeModel m) {
           a[q][p] = a[p][q];
         }
       }
-      final x = _solve(a, b);
+      final x = solve(a, b);
       if (x == null || x[0] <= 0) continue;
       var miss = yy;
       for (var i = 0; i < 9; i++) {
@@ -249,15 +264,46 @@ class Strike {
   /// 'foam', 'tee', or null when it could be either.
   final String? what;
   final String why;
-  const Strike({this.hit, this.toe, this.high, this.opened, this.openedMiddle, this.what, this.why = ''});
+
+  /// From the jolt the 320 g sensor felt (shock.dart), not from how the head twisted.
+  final bool jolt;
+
+  /// The recording shows a hit the club itself didn't report.
+  final bool missed;
+
+  /// False: the readings don't look much like the model's, so [pmToe] and [pmHigh] promise too much.
+  final bool sure;
+
+  /// mm: how far off the spot may be.
+  final double pmToe, pmHigh;
+  const Strike({
+    this.hit,
+    this.toe,
+    this.high,
+    this.opened,
+    this.openedMiddle,
+    this.what,
+    this.why = '',
+    this.jolt = false,
+    this.missed = false,
+    this.sure = true,
+    this.pmToe = strikePm,
+    this.pmHigh = strikePm,
+  });
 
   bool get placed => toe != null;
   double get offMiddle => math.sqrt(toe! * toe! + high! * high!);
   bool get solid => placed && offMiddle <= solidMm;
 }
 
+/// The calibration to read this swing's jolt with, or null when shock.dart can't: not calibrated, or another head.
+Mount? _joltMount(Map<String, String> v, ShockModel k) => k.heads.contains(v['v2_head']) ? calibratedMount(v) : null;
+
 /// Why the numbers alone (without the recording) say there is no spot to look for; null when there may be one.
-Strike? noStrike(Map<String, String> v, StrikeModel m) {
+Strike? noStrike(Map<String, String> v, StrikeModel m, ShockModel k) =>
+    _joltMount(v, k) != null ? null : _noTwist(v, m); // a hit the club missed shows only in the recording
+
+Strike? _noTwist(Map<String, String> v, StrikeModel m) {
   final ball = v['v2_ball'];
   final hit = ball == 'yes'
       ? true
@@ -281,8 +327,27 @@ Strike? noStrike(Map<String, String> v, StrikeModel m) {
 }
 
 /// [v]: the swing's numbers; [rows]: its recording, as [locate] wants it.
-Strike strikeOf(Map<String, String> v, List<List<double>> rows, StrikeModel m) {
-  final none = noStrike(v, m);
+Strike strikeOf(Map<String, String> v, List<List<double>> rows, StrikeModel m, ShockModel k) {
+  final mount = _joltMount(v, k), felt = v['v2_ball'] == 'yes';
+  if (mount != null) {
+    final at = firstShock(rows, felt ? double.tryParse(v['v2_impact_ms'] ?? '') : null);
+    if (at != null) {
+      final r = toEdge(place(rows, mount, k, at: at));
+      final why = r.why ?? (onSpot(r.toe, r.high) ? null : "the hit doesn't fit anywhere on the face");
+      if (why != null) return Strike(hit: true, jolt: true, missed: !felt, why: why);
+      return Strike(
+        hit: true,
+        toe: r.toe,
+        high: r.high,
+        jolt: true,
+        missed: !felt,
+        sure: r.sure,
+        pmToe: 2 * r.toePm,
+        pmHigh: 2 * r.highPm,
+      );
+    }
+  }
+  final none = _noTwist(v, m);
   if (none != null) return none;
   final r = locate(rows, double.parse(v['v2_impact_ms']!), m);
   if (r.why != null) return Strike(hit: true, why: r.why!);
@@ -327,6 +392,9 @@ String openWords(double deg) {
 /// A day's hits together (web ui/strikemap.js strikeMap); null when none could be placed.
 class StrikePattern {
   final int hits, lost, solid, balls, tees;
+
+  /// Spots from the jolt alone, and those of them the club is less sure of.
+  final int jolts, shaky;
   final double toe, high; // their average
 
   /// mm: two of three hits are this close to the average.
@@ -345,6 +413,8 @@ class StrikePattern {
     this.within,
     this.opened,
     this.openedMiddle,
+    this.jolts,
+    this.shaky,
   );
 
   static StrikePattern? of(Iterable<Strike> day) {
@@ -365,8 +435,10 @@ class StrikePattern {
       off[(off.length * 2 / 3).ceil() - 1],
       balls.length > 2 ? mean(balls.map((s) => s.opened!)) : null,
       balls.length > 2 ? mean(balls.map((s) => s.openedMiddle!)) : null,
+      at.where((s) => s.jolt).length,
+      at.where((s) => s.jolt && !s.sure).length,
     );
   }
 
-  int get either => hits - balls - tees;
+  int get either => hits - balls - tees - jolts;
 }

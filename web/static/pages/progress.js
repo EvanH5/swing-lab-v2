@@ -134,7 +134,7 @@ async function pageProgress(main, query) {
   const off = (l) => f1(mean(l.map((x) => Math.abs(faceOf(x)))));
   main.append(h("section", { class: "band" }, h("div", { class: "band-in" },
     h("div", { class: "band-head" }, h("h2", { class: "band-title" }, club ? `Best with the ${clubs.get(club) || club}` : "Your best swings"),
-      h("div", { class: "row" }, h("a", { class: "btn", href: "#/compare" }, "Compare swings"), h("button", { onclick: openGoalsSheet }, "Edit goals"), detailSwitch("progress", () => route({ stay: true })))),
+      h("div", { class: "row" }, h("a", { class: "btn", href: "#/coach" }, "Coach"), h("a", { class: "btn", href: "#/compare" }, "Compare swings"), h("button", { onclick: openGoalsSheet }, "Edit goals"), detailSwitch("progress", () => route({ stay: true })))),
     h("div", { class: "bests" }, best))));
   if (pat) main.append(h("section", { class: "band day-band" }, h("div", { class: "band-in pat-in" },
     h("div", null, h("h2", { class: "band-title" }, "Your pattern"),

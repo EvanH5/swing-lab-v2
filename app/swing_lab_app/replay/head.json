@@ -1,0 +1,33 @@
+{
+ "name": "v2.2 7-iron head B (solid, no weight pockets; separate hosel shown in place)",
+ "face_centre": [
+  -0.04312,
+  0.00108,
+  0.00608
+ ],
+ "sensor": {
+  "head": "v2.2",
+  "centre": [
+   -0.03735,
+   -0.00219,
+   0.00268
+  ],
+  "sensor_to_face_m": [
+   -0.00411,
+   0.00427,
+   -0.00451
+  ]
+ },
+ "mount": {
+  "shaft": [
+   -0.763742,
+   -0.45399,
+   -0.458903
+  ],
+  "face": [
+   0.0,
+   0.0,
+   -1.0
+  ]
+ }
+}

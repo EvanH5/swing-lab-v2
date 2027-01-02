@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import '../logic/swing_path.dart' show pathLean;
 import '../protocol/board.dart';
 import '../protocol/record.dart';
 
@@ -29,12 +30,43 @@ class MacPlace {
   String toString() => '$session #$swing';
 }
 
+/// The highest tee that can be set, in.
+const teeMost = 4.0;
+
+double? _tee(Object? v) => v is num && v >= 0 && v <= teeMost ? v.toDouble() : null;
+
+/// What Swing Lab on the Mac says about the swing path from a swing's video: [state] is "yes" ([deg], one standard deviation [pm], and without
+/// a hit [place]: where the head passed, metres from where it rested), "no" (and [why] the video couldn't be used) or "reading".
+typedef VideoPath = ({String state, double? deg, double? pm, String? why, (double, double, double)? place});
+
+VideoPath? videoPathOf(Object? j) {
+  if (j is! Map) return null;
+  final place = switch (j['place']) {
+    [final num x, final num y, final num z] => (x.toDouble(), y.toDouble(), z.toDouble()),
+    _ => null,
+  };
+  final state = j['state'], deg = j['path_deg'], pm = j['error_deg'], why = j['why'];
+  return switch (state) {
+    'yes' when deg is num && pm is num && deg.isFinite && pm.isFinite => (
+      state: 'yes',
+      deg: deg.toDouble(),
+      pm: pm.toDouble(),
+      why: null,
+      place: place,
+    ),
+    'no' when why is String => (state: 'no', deg: null, pm: null, why: why, place: null),
+    'reading' => (state: 'reading', deg: null, pm: null, why: null, place: null),
+    _ => null,
+  };
+}
+
 class SwingEntry {
   final int id;
   final DateTime? time;
   final String timeSource; // club clock / club uptime / received
   String club;
-  final Map<String, String> values; // the swing's numbers (summary)
+  final Map<String, String> said; // the swing's numbers as the club sent them (summary): what is stored
+  Map<String, String>? reread; // the same with those at impact read again (data/paths.dart); not stored
   final String file;
   String sha256; // of the record's bytes ('' until worked out on load)
   final int? statusBootId, statusUptimeMs; // the club's Status read before the swing was fetched
@@ -43,13 +75,16 @@ class SwingEntry {
   String? macError; // the Mac refused it for good (why); not sent again
   String note; // the player's own words (this phone only: the Mac has no field for them)
   DateTime? deletedAt; // in Recently deleted since
+  double? teeIn; // in from the mat to the bottom of the ball, as the player says: 0 = on the mat, null = not said
+  bool teeDue; // the Mac doesn't have that yet
+  VideoPath? videoPath; // the swing path from its video, as the Mac last said (null: no video there, or not asked)
 
   SwingEntry(
     this.id,
     this.time,
     this.timeSource,
     this.club,
-    this.values,
+    this.said,
     this.file, {
     this.sha256 = '',
     this.statusBootId,
@@ -59,10 +94,38 @@ class SwingEntry {
     this.macError,
     this.note = '',
     this.deletedAt,
+    this.teeIn,
+    this.teeDue = false,
+    this.videoPath,
   });
 
-  /// [values] never change: written once, not at every save (with years of swings they are most of the index).
-  late final String _valuesJson = jsonEncode(values);
+  /// The swing's numbers, as the screens show them: face and path from where the face pointed at address, as the replay and the path
+  /// do. The club gives it from square to the shaft, which is off by however far the hands were ahead at address.
+  Map<String, String> get values {
+    final own = reread ?? said;
+    if (!identical(own, _from)) {
+      _from = own;
+      final face = double.tryParse(own['v2_face_deg'] ?? ''), start = double.tryParse(own['v2_address_face_deg'] ?? '');
+      final path = double.tryParse(own['v2_path_deg_experimental'] ?? '');
+      _shown = start == null
+          ? own
+          : {
+              ...own,
+              if (face != null) 'v2_face_deg': (face - start).toStringAsFixed(2),
+              if (path != null) 'v2_path_deg_experimental': (path + start - pathLean).toStringAsFixed(2),
+            };
+    }
+    return _shown;
+  }
+
+  Map<String, String>? _from;
+  late Map<String, String> _shown;
+
+  /// This swing with the club's own numbers only.
+  SwingEntry get asSent => SwingEntry(id, time, timeSource, club, said, file, sha256: sha256);
+
+  /// [said] never changes: written once, not at every save (with years of swings they are most of the index).
+  late final String _valuesJson = jsonEncode(said);
 
   /// This entry in the index: [toJson] with the written-once values.
   String encode() {
@@ -75,7 +138,7 @@ class SwingEntry {
     'time': time?.toIso8601String(),
     'time_source': timeSource,
     'club': club,
-    'values': values,
+    'values': said,
     'file': file,
     'sha256': sha256,
     if (statusBootId != null)
@@ -84,6 +147,16 @@ class SwingEntry {
     if (macError != null) 'mac_error': macError,
     if (note.isNotEmpty) 'note': note,
     if (deletedAt != null) 'deleted_at': deletedAt!.toIso8601String(),
+    'tee_in': ?teeIn,
+    if (teeDue) 'tee_due': true,
+    if (videoPath case final v? when v.state != 'reading')
+      'video_path': {
+        'state': v.state,
+        'path_deg': ?v.deg,
+        'error_deg': ?v.pm,
+        'why': ?v.why,
+        if (v.place case (final x, final y, final z)) 'place': [x, y, z],
+      },
   };
 
   static SwingEntry fromJson(Map<String, dynamic> j) {
@@ -103,6 +176,9 @@ class SwingEntry {
       macError: j['mac_error'] as String?,
       note: j['note'] as String? ?? '',
       deletedAt: DateTime.tryParse(j['deleted_at'] as String? ?? ''),
+      teeIn: _tee(j['tee_in']),
+      teeDue: j['tee_due'] == true,
+      videoPath: videoPathOf(j['video_path']),
     );
   }
 
@@ -115,7 +191,7 @@ class SwingEntry {
     return v == null ? null : v * 2.23694;
   }
 
-  double? get faceDeg => num('v2_face_deg'); // + closed (right-hander)
+  double? get faceDeg => num('v2_face_deg'); // + closed (right-hander), from where it pointed at address
   // 'unknown' (a sensor gap at impact, 2026-11-30) is neither a ball strike nor an air swing
   bool? get ball => switch (values['v2_ball']) {
     'yes' => true,
@@ -137,6 +213,9 @@ class SwingStore extends ChangeNotifier {
 
   /// Every swing with a place in the index, the recently deleted ones too: the screens use [list].
   final List<SwingEntry> swings = [];
+
+  /// Hashes of the swings [load] removed for good (deleted more than 30 days ago): their videos go too.
+  final List<String> purged = [];
 
   /// What [load] had to repair, for the player ('' = nothing).
   String repaired = '';
@@ -173,6 +252,7 @@ class SwingStore extends ChangeNotifier {
     await dir.create(recursive: true);
     swings.clear();
     repaired = '';
+    purged.clear();
     var damaged = false;
     var main = await _read(_index, () => damaged = true);
     if (damaged) {
@@ -206,6 +286,7 @@ class SwingStore extends ChangeNotifier {
         final f = File('${dir.path}/${s.file}');
         if (await f.exists()) await f.delete();
         swings.remove(s);
+        purged.add(s.sha256);
         changed = true;
       } catch (_) {
         // tried again at the next start
@@ -256,6 +337,9 @@ class SwingStore extends ChangeNotifier {
     }
   }
 
+  /// Swings show other numbers than before (nothing to save).
+  void shownAgain() => notifyListeners();
+
   bool has(int id) => swings.any((s) => s.id == id);
 
   /// Is this exact record (by its SHA-256) on the phone?
@@ -270,6 +354,7 @@ class SwingStore extends ChangeNotifier {
     DateTime? time,
     String timeSource = 'received',
     BoardStatus? status,
+    double? teeIn,
   }) async {
     final sha = recordHash(rec.bytes);
     final i = swings.indexWhere((s) => s.sha256 == sha);
@@ -281,6 +366,9 @@ class SwingStore extends ChangeNotifier {
         ..note = s.note
         ..mac = s.mac
         ..macError = s.macError
+        ..teeIn = s.teeIn
+        ..teeDue = s.teeDue
+        ..videoPath = s.videoPath
         ..deletedAt = s.deletedAt;
       swings[i] = full;
       await save();
@@ -291,7 +379,9 @@ class SwingStore extends ChangeNotifier {
       name = 'swing_${rec.swingId}_${sha.substring(0, 12)}.rec';
     }
     await File('${dir.path}/$name').writeAsBytes(rec.bytes, flush: true);
-    final e = _entry(rec, sha, name, club, time, timeSource, status);
+    final e = _entry(rec, sha, name, club, time, timeSource, status)
+      ..teeIn = teeIn
+      ..teeDue = teeIn != null;
     swings.add(e);
     try {
       await save();
@@ -331,6 +421,32 @@ class SwingStore extends ChangeNotifier {
     e.club = club ?? e.club;
     e.note = note?.trim() ?? e.note;
   });
+
+  /// How high these swings' balls were teed up (null: not said). All of them or, when it can't be saved, none.
+  Future<void> setTee(List<SwingEntry> some, double? inches) async {
+    final before = [for (final e in some) (e, e.teeIn, e.teeDue, e.reread)];
+    for (final e in some) {
+      if (e.teeIn == inches) continue;
+      e
+        ..teeIn = inches
+        ..teeDue = true
+        ..reread = null; // the path is worked out again with it
+    }
+    try {
+      await save();
+    } catch (_) {
+      for (final (e, tee, due, reread) in before) {
+        e
+          ..teeIn = tee
+          ..teeDue = due
+          ..reread = reread;
+      }
+      rethrow;
+    }
+  }
+
+  /// Heights that can go to the Mac: their swing is there.
+  List<SwingEntry> get teesDue => swings.where((s) => s.teeDue && s.mac != null && s.deletedAt == null).toList();
 
   /// Into Recently deleted. Swing Lab on the Mac keeps its copy.
   Future<void> delete(SwingEntry e, {DateTime? now}) => _change(e, () => e.deletedAt = now ?? DateTime.now());

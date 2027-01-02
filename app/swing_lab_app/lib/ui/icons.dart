@@ -5,14 +5,21 @@ import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
 
-enum SLIcon { flag, list, chart, club, gear, chevron }
+enum SLIcon { flag, list, chart, club, lab, gear, chevron }
 
 class SLIconView extends StatelessWidget {
   final SLIcon icon;
   final Color color;
   final double size, stroke;
   final bool filledFlag;
-  const SLIconView(this.icon, {super.key, required this.color, this.size = 24, this.stroke = 1.7, this.filledFlag = false});
+  const SLIconView(
+    this.icon, {
+    super.key,
+    required this.color,
+    this.size = 24,
+    this.stroke = 1.7,
+    this.filledFlag = false,
+  });
 
   @override
   Widget build(BuildContext context) =>
@@ -38,30 +45,78 @@ class _IconPainter extends CustomPainter {
     final path = Path();
     switch (icon) {
       case SLIcon.flag:
-        if (filledFlag) {          // the wordmark's flag: pole + filled pennant
+        if (filledFlag) {
+          // the wordmark's flag: pole + filled pennant
           canvas.drawLine(const Offset(8, 3), const Offset(8, 21), p..strokeWidth = 1.9);
-          canvas.drawPath(Path()..moveTo(8.9, 3.4)..lineTo(19, 7.4)..lineTo(8.9, 11.4)..close(), Paint()..color = color);
+          canvas.drawPath(
+            Path()
+              ..moveTo(8.9, 3.4)
+              ..lineTo(19, 7.4)
+              ..lineTo(8.9, 11.4)
+              ..close(),
+            Paint()..color = color,
+          );
           return;
         }
-        path..moveTo(8, 3.5)..lineTo(8, 20.5)..moveTo(8.8, 4)..lineTo(17.8, 7.6)..lineTo(8.8, 11.2)..close();
+        path
+          ..moveTo(8, 3.5)
+          ..lineTo(8, 20.5)
+          ..moveTo(8.8, 4)
+          ..lineTo(17.8, 7.6)
+          ..lineTo(8.8, 11.2)
+          ..close();
       case SLIcon.list:
-        path..moveTo(4, 6)..lineTo(20, 6)..moveTo(4, 12)..lineTo(20, 12)..moveTo(4, 18)..lineTo(14, 18);
+        path
+          ..moveTo(4, 6)
+          ..lineTo(20, 6)
+          ..moveTo(4, 12)
+          ..lineTo(20, 12)
+          ..moveTo(4, 18)
+          ..lineTo(14, 18);
       case SLIcon.chart:
-        path..moveTo(4, 19)..lineTo(20, 19)..moveTo(5, 15)..lineTo(9.5, 10.5)..lineTo(13, 13.5)..lineTo(19, 7);
-      case SLIcon.club:            // a club: shaft and head, for the club tab
-        path..moveTo(15.5, 3)..lineTo(9.2, 18.2);
+        path
+          ..moveTo(4, 19)
+          ..lineTo(20, 19)
+          ..moveTo(5, 15)
+          ..lineTo(9.5, 10.5)
+          ..lineTo(13, 13.5)
+          ..lineTo(19, 7);
+      case SLIcon.club: // a club: shaft and head, for the club tab
+        path
+          ..moveTo(15.5, 3)
+          ..lineTo(9.2, 18.2);
         path.addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(4.2, 17.4, 7.6, 3.6), const Radius.circular(1.6)));
+      case SLIcon.lab: // the website's flask
+        path
+          ..moveTo(9, 3)
+          ..lineTo(15, 3)
+          ..moveTo(10, 3)
+          ..lineTo(10, 9)
+          ..lineTo(5, 18)
+          ..quadraticBezierTo(4.2, 21, 6.8, 21)
+          ..lineTo(17.2, 21)
+          ..quadraticBezierTo(19.8, 21, 19, 18)
+          ..lineTo(14, 9)
+          ..lineTo(14, 3)
+          ..moveTo(7.5, 15)
+          ..lineTo(16.5, 15);
       case SLIcon.gear:
         canvas.drawCircle(const Offset(12, 12), 3.2, p);
         canvas.drawCircle(const Offset(12, 12), 6.6, p);
         for (var i = 0; i < 8; i++) {
           final a = i * math.pi / 4;
-          canvas.drawLine(Offset(12 + 6.8 * math.cos(a), 12 + 6.8 * math.sin(a)),
-              Offset(12 + 9.2 * math.cos(a), 12 + 9.2 * math.sin(a)), p);
+          canvas.drawLine(
+            Offset(12 + 6.8 * math.cos(a), 12 + 6.8 * math.sin(a)),
+            Offset(12 + 9.2 * math.cos(a), 12 + 9.2 * math.sin(a)),
+            p,
+          );
         }
         return;
       case SLIcon.chevron:
-        path..moveTo(9, 6)..lineTo(15, 12)..lineTo(9, 18);
+        path
+          ..moveTo(9, 6)
+          ..lineTo(15, 12)
+          ..lineTo(9, 18);
     }
     canvas.drawPath(path, p);
   }
@@ -78,8 +133,15 @@ class StatusIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = SL.of(context);
     return Semantics(
-      label: status == 'good' ? 'within goal' : status == 'warn' ? 'outside goal' : 'no goal',
-      child: CustomPaint(size: const Size.square(20), painter: _StatusPainter(status, t.good, t.warn, t.muted, t.panel)),
+      label: status == 'good'
+          ? 'within goal'
+          : status == 'warn'
+          ? 'outside goal'
+          : 'no goal',
+      child: CustomPaint(
+        size: const Size.square(20),
+        painter: _StatusPainter(status, t.good, t.warn, t.muted, t.panel),
+      ),
     );
   }
 }
@@ -96,13 +158,33 @@ class _StatusPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     if (st == 'good') {
       c.drawCircle(const Offset(10, 10), 9, Paint()..color = good);
-      c.drawPath(Path()..moveTo(6, 10.3)..lineTo(8.6, 12.9)..lineTo(14.2, 7.4), line..color = panel..strokeWidth = 2.2);
+      c.drawPath(
+        Path()
+          ..moveTo(6, 10.3)
+          ..lineTo(8.6, 12.9)
+          ..lineTo(14.2, 7.4),
+        line
+          ..color = panel
+          ..strokeWidth = 2.2,
+      );
     } else if (st == 'warn') {
-      c.drawCircle(const Offset(10, 10), 9, line..color = warn..strokeWidth = 1.8);
+      c.drawCircle(
+        const Offset(10, 10),
+        9,
+        line
+          ..color = warn
+          ..strokeWidth = 1.8,
+      );
       c.drawLine(const Offset(10, 5.6), const Offset(10, 11), line..strokeWidth = 2.2);
       c.drawLine(const Offset(10, 13.9), const Offset(10, 14), line);
     } else {
-      c.drawLine(const Offset(6, 10), const Offset(14, 10), line..color = muted..strokeWidth = 1.8);
+      c.drawLine(
+        const Offset(6, 10),
+        const Offset(14, 10),
+        line
+          ..color = muted
+          ..strokeWidth = 1.8,
+      );
     }
   }
 

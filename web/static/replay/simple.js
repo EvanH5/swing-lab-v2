@@ -4,7 +4,7 @@
 // The sensor measures the club's rotation, not where the hands go: the hands move on clubgeo.js's
 // model (the lead arm swinging from the chest, the wrists hinging), drawn as a faint arm from the hub.
 import { s } from "../core/dom.js";
-import { handsAt, handsModel } from "./clubgeo.js";
+import { handsAt, handsModel, withAfter } from "./clubgeo.js";
 
 function qrot(q, v) {
   const [w, x, y, z] = q;
@@ -51,6 +51,7 @@ const VIEWS = [
  * makeSimpleReplay(o, opts) -> { el, draw(t) }.  o = /api/v2orient. opts.events: {takeaway, impact}.
  */
 function makeSimpleReplay(o, opts = {}) {
+  o = withAfter(o);
   const el = s("svg", { class: "simple-replay", viewBox: "0 0 320 180", role: "img",
     "aria-label": "Club replay seen face-on and down the line" });
   const L = o.club.length_m;
@@ -70,6 +71,7 @@ function makeSimpleReplay(o, opts = {}) {
     if (i === 0) g.append(s("text", { class: "sr-label", x: cx0 + 72, y: gy + 14, "text-anchor": "end" }, "target →"));
     g.append(s("text", { class: "sr-label sr-name", x: cx0, y: 174, "text-anchor": "middle" }, v.name));
     const trail = s("path", { class: "sr-trail" });
+    const est = s("path", { class: "sr-trail sr-est" });
     const ghost = s("line", { class: "sr-ghost" });
     const shaft = s("line", { class: "sr-shaft" });
     const head = s("line", { class: "sr-head" });
@@ -77,9 +79,9 @@ function makeSimpleReplay(o, opts = {}) {
     const arm = s("line", { class: "sr-ghost", x1: cx0, y1: cy0, x2: cx, y2: cy });
     const p0 = [cx + v.right(c0.head) * R, cy - v.up(c0.head) * R];
     ghost.setAttribute("x1", cx); ghost.setAttribute("y1", cy); ghost.setAttribute("x2", p0[0]); ghost.setAttribute("y2", p0[1]);
-    g.append(ghost, arm, trail, shaft, head, grip);
+    g.append(ghost, arm, trail, est, shaft, head, grip);
     el.append(g);
-    return { v, cx, cy, trail, shaft, head, grip, arm };
+    return { v, cx, cy, trail, est, shaft, head, grip, arm };
   });
   // trail points from the takeaway onwards, every sample
   const t0 = opts.events && opts.events.takeaway != null ? opts.events.takeaway - 50 : o.t_ms[0];
@@ -100,9 +102,14 @@ function makeSimpleReplay(o, opts = {}) {
       p.head.setAttribute("x1", hx); p.head.setAttribute("y1", hy);
       p.head.setAttribute("x2", X([c.head[0] + c.toe[0] * tl, c.head[1] + c.toe[1] * tl, c.head[2] + c.toe[2] * tl]));
       p.head.setAttribute("y2", Y([c.head[0] + c.toe[0] * tl, c.head[1] + c.toe[1] * tl, c.head[2] + c.toe[2] * tl]));
-      let d = "";
-      for (const [tt, hp] of pts) { if (tt > t) break; d += (d ? "L" : "M") + X(hp).toFixed(1) + " " + Y(hp).toFixed(1); }
-      p.trail.setAttribute("d", d);
+      let d = "", e = "", was = "";
+      for (const [tt, hp] of pts) {
+        if (tt > t) break;
+        const xy = X(hp).toFixed(1) + " " + Y(hp).toFixed(1);
+        if (tt <= (o.est_from ?? Infinity)) d += (d ? "L" : "M") + xy; else e += (e ? "L" : `M${was}L`) + xy;
+        was = xy;
+      }
+      p.trail.setAttribute("d", d); p.est.setAttribute("d", e);
     }
   }
   draw(opts.t != null ? opts.t : o.t_ms[0]);

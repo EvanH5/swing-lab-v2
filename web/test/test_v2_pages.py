@@ -128,7 +128,17 @@ class SwingLabV2(unittest.TestCase):
             filt = max(r[5] for r in P)
             self.assertAlmostEqual(filt, x["peak_rate_dps"], delta=0.1 * x["peak_rate_dps"])
             # events on the raw clock, tempo_*_ms on the profile clock: raw = profile + t0
-            self.assertLessEqual(abs(x["tempo_peak_ms"] + x["v2_profile_t0_ms"] - ev["impact"]), 10)
+            # (tempo_peak_ms is the fastest moment, so it belongs with v2_peak_ms: impact lies some ms off it)
+            self.assertLessEqual(abs(x["tempo_peak_ms"] + x["v2_profile_t0_ms"] - x["v2_peak_ms"]), 10)
+
+    def test_swingpath(self):
+        """The route answers for every swing: a path, or why there is none (test_swingpath.py checks the numbers)."""
+        sess = self.made["sessions"]["main"]["dir"]
+        for x in self.get(f"/api/session/{sess}")["swings"]:
+            d = self.get(f"/api/swingpath/{sess}/{x['swing']}")
+            self.assertTrue(d["points"] if d["available"] else d["why"], d)
+            if x.get("v2_aligned") != "cal":
+                self.assertIn("calibration", d["why"])
 
     def test_profile_limit_per_board(self):
         sys.path.insert(0, str(REPO / "web"))
@@ -199,7 +209,7 @@ class SwingLabV2(unittest.TestCase):
         for a, b in zip(old, new):
             self.assertEqual({k: v for k, v in a.items() if k not in skip}, {k: v for k, v in b.items() if k not in skip})
         for i in range(1, len(old) + 1):
-            self.assertEqual((src / f"swing_{i:02d}.csv").read_bytes(), (d / f"swing_{i:02d}.csv").read_bytes())
+            self.assertEqual(*[(p / f"swing_{i:02d}.csv").read_bytes().replace(b"\r\n", b"\n") for p in (src, d)])  # line endings depend on the checkout
 
     def test_recorder_v2_board(self):
         rep = self.tmp / "sim" / "report_main.txt"

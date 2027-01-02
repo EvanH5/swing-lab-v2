@@ -6,6 +6,7 @@ import '../../logic/goals.dart';
 import '../../logic/progress.dart';
 import '../face_map.dart';
 import '../instruments.dart';
+import '../path_view.dart';
 import '../share.dart';
 import '../shell.dart';
 import '../tokens.dart';
@@ -98,7 +99,12 @@ class _DayPageState extends State<DayPage> {
                           if (largeText(context)) // the card's columns would be too narrow to read
                             for (final s in swings) SwingListRow(model: model, s: s)
                           else
-                            Scorecard(swings: swings, strikes: strikes, goals: g, onOpen: open),
+                            PathsOf(
+                              model: model,
+                              swings: entries,
+                              builder: (context, paths) =>
+                                  Scorecard(swings: swings, strikes: strikes, paths: paths, goals: g, onOpen: open),
+                            ),
                         ],
                       ),
                     ),

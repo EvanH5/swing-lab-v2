@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swing_lab_app/logic/shock.dart';
 import 'package:swing_lab_app/logic/strike.dart';
 
 const _hit = {'v2_ball': 'yes', 'v2_impact_ms': '100.0', 'v2_head': 'v2.2'};
@@ -11,6 +12,7 @@ const _hit = {'v2_ball': 'yes', 'v2_impact_ms': '100.0', 'v2_head': 'v2.2'};
 void main() {
   final json = File('assets/strike_model.json').readAsStringSync();
   final model = StrikeModel.parse(json);
+  final shock = ShockModel.parse(File('assets/shock_model.json').readAsStringSync());
 
   test('the app\'s copy of the model is the website\'s', () {
     expect(json, File('../../web/swinglab/strike_model.json').readAsStringSync(), reason: 'copy it to assets/ again');
@@ -40,12 +42,12 @@ void main() {
   }
 
   test('no spot is looked for without a clear hit on the printed head', () {
-    expect(noStrike(_hit, model), isNull);
-    expect(noStrike({..._hit, 'v2_ball': 'no'}, model)!.hit, isFalse);
-    expect(noStrike({..._hit, 'v2_ball': 'unknown'}, model)!.hit, isNull);
-    expect(noStrike({..._hit, 'v2_motion': 'withheld'}, model)!.placed, isFalse);
-    expect(noStrike({..._hit, 'v2_head': ''}, model)!.why, contains('printed v2.2 head'));
-    expect(noStrike({..._hit, 'v2_impact_ms': '-1'}, model)!.placed, isFalse);
+    expect(noStrike(_hit, model, shock), isNull);
+    expect(noStrike({..._hit, 'v2_ball': 'no'}, model, shock)!.hit, isFalse);
+    expect(noStrike({..._hit, 'v2_ball': 'unknown'}, model, shock)!.hit, isNull);
+    expect(noStrike({..._hit, 'v2_motion': 'withheld'}, model, shock)!.placed, isFalse);
+    expect(noStrike({..._hit, 'v2_head': ''}, model, shock)!.why, contains('printed v2.2 head'));
+    expect(noStrike({..._hit, 'v2_impact_ms': '-1'}, model, shock)!.placed, isFalse);
   });
 
   test('the spot in words, and a day\'s hits together', () {

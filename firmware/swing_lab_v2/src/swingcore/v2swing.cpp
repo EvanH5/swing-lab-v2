@@ -171,6 +171,49 @@ class SwingGyro : public GyroSamples {
 };
 }  // namespace
 
+// How far the shaft has turned away from its direction at from_ms by row `to`, degrees.
+static real shaftTurn(const SwingGyro &G, Vec3 shaft, uint32_t from_ms, uint32_t to) {
+  Quat q = qIdentity();
+  uint32_t k = to;
+  while (k > 0 && G.tUs(k) > from_ms * 1000) k--;
+  uint32_t tp = G.tUs(k);
+  Vec3 wp = G.w(k);
+  for (k++; k < to; k++) {
+    uint32_t t = G.tUs(k);
+    Vec3 w = G.w(k);
+    q = qIntegrate(q, (w + wp) * (real)0.5, ((real)t - (real)tp) * (real)1e-6);
+    tp = t;
+    wp = w;
+  }
+  return angleDeg(shaft, qRotate(q, shaft));
+}
+
+// The sample of the downswing (up to `to`) where the shaft leans lean_deg further toward the target than at the takeaway (0 =
+// back at its address direction); -1 = it doesn't get there, or passes more than SHAFT_BACK_MAX_DEG away from the address direction.
+// up: at address, sensor axes.
+static int32_t shaftBack(const SwingGyro &G, const ClubAxes &ax, Vec3 up, real lean_deg, const Phases &P, int32_t to) {
+  const Vec3 tgt = squareDir(up, ax.shaft, ax.face);
+  const real want = (real)asin(dot(ax.shaft, tgt)) + lean_deg * RAD, far = (real)cos(SHAFT_BACK_MAX_DEG * RAD);
+  Quat q = qIdentity();
+  uint32_t tp = G.tUs((uint32_t)P.takeaway);
+  Vec3 wp = G.w((uint32_t)P.takeaway);
+  real before = -1;                                      // how far it still has to go, radians
+  for (int32_t k = P.takeaway + 1; k <= to; k++) {
+    uint32_t t = G.tUs((uint32_t)k);
+    Vec3 w = G.w((uint32_t)k);
+    q = qIntegrate(q, (w + wp) * (real)0.5, ((real)t - (real)tp) * (real)1e-6);
+    tp = t;
+    wp = w;
+    if (k <= P.top_valley) continue;
+    Vec3 s = qRotate(q, ax.shaft);
+    real c = dot(s, tgt);
+    real left = (real)asin(c > 1 ? 1 : c < -1 ? -1 : c) - want;
+    if (left <= 0 && before > 0 && dot(s, ax.shaft) > far) return before < -left ? k - 1 : k;
+    before = left;
+  }
+  return -1;
+}
+
 const char *gapPhase(const V2Result &R, uint8_t i) {
   // an event the gap covers names it (same windows as the uncertainty flags), else where its middle is
   real g0 = R.gaps[i].at_ms, g1 = g0 + R.gaps[i].len_ms;
@@ -232,12 +275,49 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
   dc.post_peak_ms = 300;
   real bc[3] = {bias.x / sc.gyro_dps_per_lsb, bias.y / sc.gyro_dps_per_lsb, bias.z / sc.gyro_dps_per_lsb};
   det.begin(dc, bc);
-  for (uint32_t k = 0; k < n; k++) {
-    V2Row r = rows.row(k);
-    int32_t g[3] = {r.g[0], r.g[1], r.g[2]};
-    if (det.step(g, r.t_us - t0)) break;
-  }
   static uint16_t prof[RING_LEN];
+  // The strike: the biggest jolt that a whole swing leads up to, with the shaft near its address direction. In the real hits
+  // the first jolt was at least twice as big as anything from 3 ms after it on; a smaller one before it is a knock or the turf.
+  uint32_t hit = 0, hit_off = 0;                             // the first sample of the strike (0 = none); its profile's start, ms
+  real hit_g2 = 0;
+  Tempo hit_tempo = {TEMPO_BUFFER_SHORT, 0, 0, 0};
+  {
+    V2Row p = rows.row(0);
+    for (uint32_t k = 0; k < n; k++) {
+      V2Row r = rows.row(k);
+      if (det.swinging() && (r.t_us - t0) / 1000 - det.peakMs() <= STRIKE_PEAK_MS) {
+        Vec3 d = rowH(r, sc) - rowH(p, sc);
+        real lim = (real)(r.t_us - p.t_us) < (real)1.5e6 / sc.odr_hz ? STRIKE_STEP_G : STRIKE_JUMP_GAP_G, g2 = dot(d, d);
+        if (g2 > lim * lim) {
+          bool jolt = false;                                 // there and back: a push that stays is no strike
+          for (uint32_t j = k; j < k + STRIKE_BACK_ROWS && j + 1 < n; j++) {
+            Vec3 e = rowH(rows.row(j + 1), sc) - rowH(rows.row(j), sc);
+            real e2 = dot(e, e);
+            if (e2 > STRIKE_STEP_G * STRIKE_STEP_G && dot(e, d) < 0) jolt = true;
+            if (e2 > g2) g2 = e2;
+          }
+          if (jolt && g2 > hit_g2 && (!hit || k >= hit + STRIKE_BACK_ROWS)) {
+            det.copyProfile(prof);
+            Tempo t = analyzeTempo(prof, det.size(), true);
+            uint32_t o = (det.binsTotal() - det.size()) * BIN_MS;
+            if (t.status == TEMPO_OK && (!ax.ok || shaftTurn(G, ax.shaft, o + BIN_MS * (uint32_t)t.start, k) < STRIKE_SHAFT_MAX_DEG)) {
+              hit = k;
+              hit_g2 = g2;
+              hit_tempo = t;
+              hit_off = o;
+            }
+          }
+        }
+      }
+      // the profile runs on to post_peak_ms after the strike, as after the peak of any swing, unless that would push the
+      // takeaway out of it
+      if (hit && ((r.t_us - rows.row(hit).t_us) / 1000 >= dc.post_peak_ms ||
+                  (det.size() == RING_LEN && (det.binsTotal() - RING_LEN + 1) * BIN_MS > hit_off + BIN_MS * (uint32_t)hit_tempo.start))) break;
+      int32_t g[3] = {r.g[0], r.g[1], r.g[2]};
+      if (det.step(g, r.t_us - t0)) break;
+      p = r;
+    }
+  }
   det.copyProfile(prof);
   R.profile = prof;
   R.profile_n = det.size();
@@ -277,7 +357,8 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
       R.xl_first_clip_ms_before_peak = (int32_t)peak_ms - (int32_t)first_clip_ms;
   };
 
-  R.tempo = analyzeTempo(prof, det.size(), true);
+  R.tempo = hit ? hit_tempo : analyzeTempo(prof, det.size(), true);
+  if (hit) off = hit_off;                                    // its bins count from there
   if (R.tempo.status != TEMPO_OK) {
     setFirstClip(det.peakMs());
     R.why = tempoReason(R.tempo.status);
@@ -294,6 +375,7 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
   in.v1_start_ms = R.v1_start_ms;
   in.v1_top_ms = R.v1_top_ms;
   in.v1_peak_ms = R.v1_peak_ms;
+  in.hit = hit;
   in.shaft = ax.ok ? ax.shaft : v3(0, 0, 0);
   PhaseConfig pc;
   pc.ema_alpha = dc.ema_alpha;
@@ -329,9 +411,11 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
   R.up_address = up;
   if (ax.ok) R.address = addressAngles(up, ax);
 
-  // impact: a sudden jump of the high-g magnitude near the rate peak = a strike
-  int32_t win = (int32_t)(sc.odr_hz * 0.04f);
-  int32_t lo = P.impact - win < 8 ? 8 : P.impact - win, hi = P.impact + win >= (int32_t)n ? (int32_t)n - 1 : P.impact + win;
+  // impact: a sudden jump of the high-g magnitude near the rate peak = a strike. A jolt (hit) is one already; without
+  // it a softer one may still build up over some samples.
+  int32_t win = (int32_t)(sc.odr_hz * 0.04f), lo_from = P.impact - win;
+  if (hit) lo_from = (int32_t)hit;
+  int32_t lo = lo_from < 8 ? 8 : lo_from, hi = P.impact + win >= (int32_t)n ? (int32_t)n - 1 : P.impact + win;
   real best_jump = 0;
   int32_t ib = -1;
   for (int32_t k = lo; k <= hi; k++) {
@@ -343,6 +427,16 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
     bool whole = (real)(rows.row((uint32_t)k).t_us - rows.row((uint32_t)(k - 8)).t_us) < (real)8.5e6 / sc.odr_hz;
     if (jump > (whole ? STRIKE_JUMP_G : STRIKE_JUMP_GAP_G) && jump > best_jump) { best_jump = jump; ib = k; }
   }
+  if (hit) {
+    ib = (int32_t)hit;
+    if (best_jump <= STRIKE_JUMP_G) {                        // the vector turned with hardly a change in its length
+      Vec3 h0 = rowH(rows.row(hit - 1), sc);
+      for (uint32_t k = hit; k < hit + 3 && k < n; k++) {
+        real d = norm(rowH(rows.row(k), sc) - h0);
+        if (d > best_jump) best_jump = d;
+      }
+    }
+  }
   R.ball = ib >= 0;
   // A short shock can straddle a sample boundary: the sample before the biggest jump may
   // already hold part of it, and its magnitude can hide that (the vector turns). Before
@@ -350,6 +444,7 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
   // the first sample that differs from the one before it by more than 5 g; "at impact" is
   // the sample before that.
   if (R.ball) {
+    if (hit) lo = P.top_valley;
     while (ib - 2 > lo && norm(rowH(rows.row((uint32_t)(ib - 1)), sc) - rowH(rows.row((uint32_t)(ib - 2)), sc)) > (real)5) ib--;
   }
   // air swing: the peak of the unfiltered rate (3-point median per axis), which has
@@ -372,6 +467,16 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
       if (m2 > bestm) { bestm = m2; iraw = k; }
       wm = w0;
       w0 = wp;
+    }
+  }
+  // Without a strike "impact" is where the ball would have been: the shaft leans as far ahead of its address direction as
+  // it does at real strikes. The club is fastest some ms after that. Needs the club axes; else the fastest moment stands in.
+  if (!R.ball && ax.ok) {
+    int32_t to = P.impact + (int32_t)(sc.odr_hz * SHAFT_BACK_MS / 1000);
+    int32_t back = shaftBack(G, ax, up, set.contact_lean_deg, P, to < (int32_t)n ? to : (int32_t)n - 1);
+    if (back > 0) {
+      iraw = back;
+      R.impact_at_address = true;
     }
   }
   R.impact = R.ball ? ib : iraw;
@@ -410,9 +515,8 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
     }
     if (best2 > 0) R.peak_dps = (real)sqrt(best2);
   }
-  // the phases end at the fastest rotation, but after a strike the ringing head can turn faster still for some ms:
-  // with a ball the downswing ends at the contact
-  if (R.ball) {
+  // the phases end at the fastest rotation; the downswing ends at the impact
+  if (R.ball || R.impact != P.impact) {
     real late = ((real)G.tUs((uint32_t)P.impact) - (real)G.tUs((uint32_t)R.impact)) / 1000;
     Phases &F = R.ph;
     if (F.down_ms > late) { F.down_ms -= late; F.ratio = F.back_ms / F.down_ms; }
@@ -463,13 +567,12 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
 
   // orientation + speed: integrate from the end of the address window (club still:
   // v = 0, orientation = the address gravity's) to impact
-  Quat q = qIdentity();
-  Vec3 v = v3(0, 0, 0);
+  struct Motion { Quat q; Vec3 v, pos, w, alin; uint32_t t; };   // v, pos (way from the address, m): in the address sensor axes; w, alin: sensor axes now
+  const Motion still = {qIdentity(), v3(0, 0, 0), v3(0, 0, 0), G.w((uint32_t)a1), v3(0, 0, 0), G.tUs((uint32_t)a1)};
+  Motion M = still;
   int32_t i_end = R.ball ? R.impact - 1 : R.impact;      // the sample before the shock
   int32_t i_peak0 = P.top_reversal >= 0 ? P.top_reversal : P.top_valley;
   real xl_lim = (real)0.95 * sc.xl_fs_g;
-  uint32_t tprev = G.tUs((uint32_t)a1);
-  Vec3 wprev = G.w((uint32_t)a1);
   auto force = [&](const V2Row &r) {                         // specific force, g, sensor axes
     Vec3 al = rowA(r, sc);
     bool lowok = (al.x < xl_lim && al.x > -xl_lim && al.y < xl_lim && al.y > -xl_lim && al.z < xl_lim && al.z > -xl_lim);
@@ -477,11 +580,12 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
     Vec3 ah = rowH(r, sc) - hoff;
     return v3(ah.x * hk.x, ah.y * hk.y, ah.z * hk.z);
   };
-  for (int32_t k = a1 + 1; k <= i_end; k++) {
+  auto advance = [&](Motion &m0, int32_t k, bool count) __attribute__((always_inline)) {       // on to row k; count: note the gaps
     V2Row rk = rows.row((uint32_t)k);
     uint32_t tk = rk.t_us - t0;
-    real dt = ((real)tk - (real)tprev) * (real)1e-6;
-    tprev = tk;
+    real dt = ((real)tk - (real)m0.t) * (real)1e-6;
+    Vec3 wprev = m0.w;
+    m0.t = tk;
     if (dt <= 0) dt = dt0;
     Vec3 wk = G.of(rk);
     Vec3 f = force(rk);
@@ -489,11 +593,11 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
       // Rows are missing: the club kept turning. Follow a smooth curve through the gap (cubic, from the
       // value and slope on each side) in sample-sized steps. How far that curve is from a straight line
       // says how much of the turn is a guess; past the limits the angles are withheld (below).
-      const int32_t M = 6;                                   // slope over ~3 ms on each side
+      const int32_t N = 6;                                   // slope over ~3 ms on each side
       auto slope = [&](int32_t i0, int32_t i1, Vec3 &dw, Vec3 &df) {
         real h = 0;
         if (i0 >= 0 && i1 <= i_end) h = ((real)G.tUs((uint32_t)i1) - (real)G.tUs((uint32_t)i0)) * (real)1e-6;
-        if (h <= 0 || h > 2 * M * dt0) return false;         // off the end, or another gap in it
+        if (h <= 0 || h > 2 * N * dt0) return false;         // off the end, or another gap in it
         V2Row r0 = rows.row((uint32_t)i0), r1 = rows.row((uint32_t)i1);
         dw = (G.of(r1) - G.of(r0)) * (1 / h);
         df = (force(r1) - force(r0)) * (1 / h);
@@ -501,11 +605,13 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
       };
       Vec3 fp = force(rows.row((uint32_t)(k - 1)));
       Vec3 dw0 = (wk - wprev) * (1 / dt), df0 = (f - fp) * (1 / dt), dw1 = dw0, df1 = df0;
-      bool s0 = slope(k - 1 - M, k - 1, dw0, df0), s1 = slope(k, k + M, dw1, df1);
-      R.gap_bridged_ms += dt * 1000;
-      if (dt * 1000 > R.gap_longest_ms) R.gap_longest_ms = dt * 1000;
-      R.gap_guess_deg += norm(dw0 - dw1) * dt * dt / 12;
-      if (!s0 || !s1) R.gap_guess_deg += 2 * GAP_GUESS_MAX_DEG;  // no slope to go by: don't trust it
+      bool s0 = slope(k - 1 - N, k - 1, dw0, df0), s1 = slope(k, k + N, dw1, df1);
+      if (count) {
+        R.gap_bridged_ms += dt * 1000;
+        if (dt * 1000 > R.gap_longest_ms) R.gap_longest_ms = dt * 1000;
+        R.gap_guess_deg += norm(dw0 - dw1) * dt * dt / 12;
+        if (!s0 || !s1) R.gap_guess_deg += 2 * GAP_GUESS_MAX_DEG;  // no slope to go by: don't trust it
+      }
       const int32_t m = (int32_t)(dt / dt0 + (real)0.5);
       const real h = dt / m;
       Vec3 wa = wprev;
@@ -514,19 +620,27 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
         real h00 = 2 * u3 - 3 * u2 + 1, h10 = (u3 - 2 * u2 + u) * dt, h01 = 3 * u2 - 2 * u3, h11 = (u3 - u2) * dt;
         Vec3 wj = wprev * h00 + dw0 * h10 + wk * h01 + dw1 * h11;
         Vec3 fj = fp * h00 + df0 * h10 + f * h01 + df1 * h11;
-        q = qIntegrate(q, (wj + wa) * (real)0.5, h);
+        m0.q = qIntegrate(m0.q, (wj + wa) * (real)0.5, h);
         wa = wj;
-        v = v + qRotate(q, (fj - qRotate(qConj(q), up)) * G0) * h;
+        Vec3 vj = m0.v + qRotate(m0.q, (fj - qRotate(qConj(m0.q), up)) * G0) * h;
+        m0.pos = m0.pos + (m0.v + vj) * ((real)0.5 * h);
+        m0.v = vj;
       }
       wprev = wa;
       dt = h;                                                // the last step, onto the real row
     }
-    Vec3 wmid = (wk + wprev) * (real)0.5;   // trapezoid
-    wprev = wk;
-    q = qIntegrate(q, wmid, dt);
-    Vec3 up_s = qRotate(qConj(q), up);                        // world up in sensor axes now
-    Vec3 alin = (f - up_s) * G0;                              // m/s^2, sensor axes
-    v = v + qRotate(q, alin) * dt;                            // world (address sensor axes)
+    m0.w = wk;
+    m0.q = qIntegrate(m0.q, (wk + wprev) * (real)0.5, dt);    // trapezoid
+    Vec3 up_s = qRotate(qConj(m0.q), up);                     // world up in sensor axes now
+    m0.alin = (f - up_s) * G0;                                // m/s^2, sensor axes
+    Vec3 v1 = m0.v + qRotate(m0.q, m0.alin) * dt;             // world (address sensor axes)
+    m0.pos = m0.pos + (m0.v + v1) * ((real)0.5 * dt);
+    m0.v = v1;
+  };
+  for (int32_t k = a1 + 1; k <= i_end; k++) {
+    advance(M, k, true);
+    const Quat &q = M.q;
+    const Vec3 &v = M.v, &wk = M.w, &alin = M.alin;
     Vec3 wr = wk * RAD;
     Vec3 vface = v + qRotate(q, cross(wr, set.sensor_to_face_m));
     real vc = norm(vface);
@@ -539,8 +653,8 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
       vb = wp > 3 ? dot(alin, ax.shaft) / wp : 0;
     }
     if (k >= i_peak0) {
-      if (vc > R.speed_c_peak) { R.speed_c_peak = vc; R.speed_c_peak_ms = (real)tk / 1000; }
-      if (vb > R.speed_b_peak) { R.speed_b_peak = vb; R.speed_b_peak_ms = (real)tk / 1000; }
+      if (vc > R.speed_c_peak) { R.speed_c_peak = vc; R.speed_c_peak_ms = (real)M.t / 1000; }
+      if (vb > R.speed_b_peak) { R.speed_b_peak = vb; R.speed_b_peak_ms = (real)M.t / 1000; }
     }
     if (k == i_end) {
       R.speed_c_impact = vc;
@@ -560,9 +674,48 @@ V2Result analyzeV2(const RowReader &rows, const V2Scales &sc, const ClubAxes &ax
     }
   }
 
+  // takeaway and top by the head's movement (v2swing.h, HEAD_START_M)
+  R.head_miss_m = norm(M.pos);
+  const bool bridged = R.gap_longest_ms <= GAP_BRIDGE_MAX_MS && R.gap_guess_deg <= GAP_GUESS_MAX_DEG;
+  const int32_t turn = P.top_reversal;
+  if (ax.ok && bridged && turn >= 0 && turn < i_end && (R.ball || R.impact_at_address) && R.head_miss_m < HEAD_MISS_MAX_M) {
+    auto at = [&](int32_t i) { return (real)G.tUs((uint32_t)i) / 1000; };
+    const Vec3 tgt = squareDir(up, ax.shaft, ax.face), depth = cross(up, tgt);   // depth: a camera facing the player doesn't see it
+    const real T = (at(i_end) - at(a1)) / 1000;
+    const real pull = dot(M.pos, tgt) * (-2 / (T * T));     // the steady acceleration that brings the head back to its spot at impact
+    int32_t start = -1, top = -1, to = turn + (int32_t)(sc.odr_hz * HEAD_TOP_MAX_MS / 1000);
+    real before = 0, turning = 0, top_turning = 0;          // turning: acceleration toward the target, mean of the last ~20 ms
+    Motion H = still;
+    for (int32_t k = a1 + 1; k <= to && k <= i_end; k++) {
+      real t = at(k), h = (t - at(k - 1)) / 1000;
+      advance(H, k, false);
+      if (k < turn && norm(H.pos - depth * dot(H.pos, depth)) < HEAD_START_M) start = k;   // too early to need the pull
+      real x = dot(H.v, tgt) + pull * (t - at(a1)) / 1000;
+      turning += (dot(qRotate(H.q, H.alin), tgt) + pull - turning) * (h < (real)0.02 ? h / (real)0.02 : 1);
+      if (before > 0 && x <= 0 && (top < 0 || abs(k - turn) < abs(top - turn))) { top = k; top_turning = -turning; }
+      before = x;
+    }
+    R.head_turning = top_turning;
+    if (start >= 0 && top >= 0 && top_turning > HEAD_TURN_MIN_MPS2 && (real)fabs((double)(at(top) - R.top_ms)) < HEAD_TOP_MAX_MS &&
+        (real)fabs((double)(at(start) - R.takeaway_ms)) < HEAD_START_MAX_MS) {
+      Phases &F = R.ph;
+      if (F.trans_end >= 0) F.transition_ms = at(F.trans_end) - at(top);
+      F.takeaway = start;
+      F.top_reversal = top;
+      R.takeaway_ms = at(start);
+      R.top_ms = at(top);
+      F.back_rev_ms = R.top_ms - R.takeaway_ms;
+      F.down_rev_ms = R.impact_ms - R.top_ms;
+      F.ratio_rev = F.back_rev_ms / F.down_rev_ms;
+      R.head_times = true;
+    }
+  }
+  // too much guessed to follow the head: the turning's times, which can be some % off the head's
+  if (ax.ok && !bridged) R.tempo_uncertain = true;
+
   // impact geometry in the address frame
   if (ax.ok) {
-    Vec3 s_w = qRotate(q, ax.shaft), f_w = qRotate(q, ax.face);
+    Vec3 s_w = qRotate(M.q, ax.shaft), f_w = qRotate(M.q, ax.face);
     Vec3 t = squareDir(up, ax.shaft, ax.face);
     Vec3 fh = f_w - up * dot(f_w, up);
     real fa = signedAngleAbout(up, t, fh);

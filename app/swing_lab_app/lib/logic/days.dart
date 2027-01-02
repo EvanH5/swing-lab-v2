@@ -99,8 +99,9 @@ String clubName(SwingEntry e) => e.club.trim().isEmpty ? 'Club not set' : e.club
 /// The clubs of these swings, in the order they were first used.
 List<String> clubsOf(Iterable<DaySwing> swings) => {for (final s in swings) clubName(s.e)}.toList();
 
-/// The rate profile of a swing's report (t_ms,rate_dps rows) and its tempo events, for the curve.
-(List<(double, double)>, double?, double?, double?) profileOf(String summary, Map<String, String> v) {
+/// The rate profile of a swing's report (t_ms,rate_dps rows) and its tempo events, for the curve. It stops at [endMs] of the
+/// recording: a hit shakes the gyro, and what it reads then isn't the swing.
+(List<(double, double)>, double?, double?, double?) profileOf(String summary, Map<String, String> v, {double? endMs}) {
   final pts = <(double, double)>[];
   var on = false;
   for (final line in summary.split('\n')) {
@@ -118,5 +119,13 @@ List<String> clubsOf(Iterable<DaySwing> swings) => {for (final s in swings) club
     }
   }
   double? n(String k) => double.tryParse(v[k] ?? '');
-  return (pts, n('tempo_start_ms'), n('tempo_top_ms'), n('tempo_peak_ms'));
+  final t0 = n('v2_profile_t0_ms');
+  if (endMs != null && t0 != null) pts.removeWhere((p) => p.$1 + t0 > endMs);
+  return (pts, n('tempo_start_ms'), n('tempo_top_ms'), impactOnCurve(v) ?? n('tempo_peak_ms'));
+}
+
+/// Impact in the curve's own ms; null when the swing has only the 5 ms tempo.
+double? impactOnCurve(Map<String, String> v) {
+  final at = double.tryParse(v['v2_impact_ms'] ?? ''), t0 = double.tryParse(v['v2_profile_t0_ms'] ?? '');
+  return at == null || at < 0 || t0 == null ? null : at - t0;
 }

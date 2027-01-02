@@ -137,7 +137,7 @@ function healthCard(sw) {
     rowEl("Accel peak / clip samples", `${f1(sw.accel_peak_g)} g · ${f0(sw.accel_clip_samples)}`, sw.accel_clip_samples > 0 ? h("span", { class: "tag warn", title: "±16 g range; known to clip on every swing" }, "clips (±16 g)") : h("span", { class: "tag good" }, "none")),
     rowEl("I²C failures", f0(sw.i2c_read_failures), h("span", { class: "tag " + (sw.i2c_read_failures > 0 ? "bad" : "good") }, sw.i2c_read_failures > 0 ? "check wiring" : "ok")),
     rowEl("Timing overruns", f0(sw.timing_overruns), h("span", { class: "tag " + (sw.timing_overruns > 0 ? "warn" : "good") }, sw.timing_overruns > 0 ? "late samples" : "ok")),
-    rowEl("Axes max (x / y / z)", `${f0(sw.max_abs_gyro_dps_x)} / ${f0(sw.max_abs_gyro_dps_y)} / ${f0(sw.max_abs_gyro_dps_z)} °/s`),
+    rowEl(sw.v2_ball === "yes" ? "Axes max, with the shaking after the hit" : "Axes max (x / y / z)", `${f0(sw.max_abs_gyro_dps_x)} / ${f0(sw.max_abs_gyro_dps_y)} / ${f0(sw.max_abs_gyro_dps_z)} °/s`),
     rowEl("Gyro bias at arming", `${f2(sw.gyro_bias_dps_x)} / ${f2(sw.gyro_bias_dps_y)} / ${f2(sw.gyro_bias_dps_z)} °/s`),
   );
   return card;

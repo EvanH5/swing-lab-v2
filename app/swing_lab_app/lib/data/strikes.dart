@@ -5,17 +5,20 @@ import 'dart:isolate';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../logic/shock.dart';
 import '../logic/strike.dart';
 import '../protocol/record.dart';
 import 'swing_store.dart';
 
 class Strikes {
   final SwingStore store;
-  final Future<String> Function() _model;
-  Strikes(this.store, {Future<String> Function()? model})
-    : _model = model ?? (() => rootBundle.loadString('assets/strike_model.json', cache: false));
+  final Future<String> Function() _model, _shock;
+  Strikes(this.store, {Future<String> Function()? model, Future<String> Function()? shock})
+    : _model = model ?? (() => rootBundle.loadString('assets/strike_model.json', cache: false)),
+      _shock = shock ?? (() => rootBundle.loadString('assets/shock_model.json', cache: false));
 
   StrikeModel? _m;
+  ShockModel? _k;
   final _done = <String, Strike>{}; // by the record's hash: a swing's recording never changes
 
   String _key(SwingEntry e) => e.sha256.isEmpty ? e.file : e.sha256;
@@ -27,34 +30,37 @@ class Strikes {
 
   /// These swings' contacts, in the same order. A recording that can't be read gives a contact that says so.
   Future<List<Strike>> ofAll(List<SwingEntry> swings) async {
-    final m = _m ??= StrikeModel.parse(await _model());
+    final m = _m ??= StrikeModel.parse(await _model()), k = _k ??= ShockModel.parse(await _shock());
     final ask = <(String, String, Map<String, String>)>[];
     for (final e in swings) {
       if (_done.containsKey(_key(e))) continue;
-      final none = noStrike(e.values, m);
+      final none = noStrike(e.said, m, k);
       if (none != null) {
         _done[_key(e)] = none;
       } else {
-        ask.add((_key(e), '${store.dir.path}/${e.file}', e.values));
+        ask.add((_key(e), '${store.dir.path}/${e.file}', e.said));
       }
     }
-    if (ask.isNotEmpty) _done.addAll(await _workOut(ask, m));
+    if (ask.isNotEmpty) _done.addAll(await _workOut(ask, m, k));
     // a file that couldn't be read isn't kept: the next page tries again
     return [for (final e in swings) _done[_key(e)] ?? const Strike(hit: true, why: "the recording can't be read")];
   }
 
-  static Future<Map<String, Strike>> _workOut(List<(String, String, Map<String, String>)> ask, StrikeModel m) =>
-      Isolate.run(() {
-        final out = <String, Strike>{};
-        for (final (key, path, values) in ask) {
-          try {
-            out[key] = strikeOf(values, unitRows(SwingRecord.parse(File(path).readAsBytesSync())), m);
-          } catch (_) {
-            continue;
-          }
-        }
-        return out;
-      });
+  static Future<Map<String, Strike>> _workOut(
+    List<(String, String, Map<String, String>)> ask,
+    StrikeModel m,
+    ShockModel k,
+  ) => Isolate.run(() {
+    final out = <String, Strike>{};
+    for (final (key, path, values) in ask) {
+      try {
+        out[key] = strikeOf(values, unitRows(SwingRecord.parse(File(path).readAsBytesSync())), m, k);
+      } catch (_) {
+        continue;
+      }
+    }
+    return out;
+  });
 }
 
 /// A record's samples in units, as web/swinglab/v2swing.py read_raw_v2 gives them (with the scales as raw_NN.csv writes them).

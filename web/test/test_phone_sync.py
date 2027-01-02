@@ -560,6 +560,129 @@ class PhoneSyncServer(unittest.TestCase):
         self.assertIn(name, json.dumps(self.get("/api/sessions")))
         self.assertIn(f"## {name}", (self.vault / "Sessions" / sl.LOG_NOTE).read_text())
 
+    def sheet(self, recs, rev=1, **swing):
+        return {"kind": "swing_lab_phone_tests", "version": 1, "id": "20261230T093000", "started_ms": 1798641000000, "rev": rev,
+                "phone": "iPhone", "tests": [{"id": "foam", "title": "Contact: foam balls", "planned": 20}],
+                "swings": [dict({"sha256": bl.record_hash(d), "test": "foam", "kind": "middle", "n": i + 1, "counts": True,
+                                 "read": {}, "club": {"hit": True, "speed_mph": 60.5}, "made_ms": 1798641060000}, **swing)
+                           for i, d in enumerate(recs)]}
+
+    def test_5_test_sheet(self):
+        """The app's test day: kept whole, found by the recordings' hashes, sent again safely."""
+        self.assertEqual(self.phone("/api/phone/tests", self.sheet(self.recs), token=None)[0], 401)
+        days = self.proj / "data" / "lab_tests"
+        for bad in ({"kind": "x"}, dict(self.sheet(self.recs), id="../../evil"), dict(self.sheet(self.recs), version=2),
+                    self.sheet([self.recs[0]] * 2), self.sheet(self.recs, test="../x"), {**self.sheet([]), "swings": [7]}):
+            self.assertEqual(self.phone("/api/phone/tests", bad)[0], 400, bad)
+        self.assertFalse(days.exists())
+        raw = tree_hashes(self.proj / "data" / "raw")
+        other = rebuild_record(self.recs[0], swing_id=777)
+        sheet = self.sheet([*self.recs, other], read={"toe": 4.0, "high": float(-3), "mph": 9999}, note="=cmd|x\nwind")
+        sheet["setup"] = {"line": {"phone_ft": 15, "lens_ft": 900, "x": 1, "net_in": 96}, "../x": {"phone_ft": 15}, "tee": 7}
+        c, r = self.phone("/api/phone/tests", sheet)
+        self.assertEqual((c, r["placed"], r["missing"]), (200, 3, 1), r)
+        self.assertEqual(json.loads((days / "20261230T093000.json").read_text())["setup"], {"line": {"phone_ft": 15, "net_in": 96}})
+        rows = read_rows(days / "20261230T093000.csv")
+        self.assertEqual(len(rows), 4)
+        self.assertEqual((rows[0]["test"], rows[0]["print_toe_mm"], rows[0]["rapsodo_mph"], rows[0]["club_mph"]),
+                         ("Contact: foam balls", "4.0", "", "60.5"))
+        self.assertTrue(rows[0]["session"] and rows[0]["swing"])
+        self.assertEqual(rows[3]["session"], "")
+        self.assertEqual(rows[0]["note"], "'=cmd x wind")             # never a formula in a spreadsheet
+        # the missing swing arrives with its test's name, and the sheet comes again
+        self.assertEqual(self.upload(other)[0], 200)
+        c, k = self.phone("/api/phone/swings/commit", {"swings": self.items([other]), "test": "Contact: foam balls|\n"})
+        self.assertEqual(c, 200, k)
+        notes = json.loads((self.proj / "data" / "raw" / k["sessions"][0] / "session.json").read_text())["notes"]
+        self.assertEqual(notes, "Contact: foam balls, from the phone app (Test phone app)")
+        c, r = self.phone("/api/phone/tests", dict(sheet, rev=5))
+        self.assertEqual((c, r["placed"], r["missing"]), (200, 4, 0), r)
+        # an older copy that comes in late changes nothing
+        c, r = self.phone("/api/phone/tests", self.sheet(self.recs[:1], rev=2))
+        self.assertEqual((c, r["placed"], r["rev"]), (200, 4, 5))
+        day = self.get("/api/lab_tests")["days"][0]
+        self.assertEqual((day["rev"], len(day["swings"])), (5, 4))
+        self.assertTrue(all(s["place"] for s in day["swings"]))
+        now = tree_hashes(self.proj / "data" / "raw")
+        self.assertEqual({k: v for k, v in now.items() if k in raw}, raw)   # sessions are never touched by a sheet
+        # the marker prints are on the contact map; one corrected here stays, one the phone takes back goes
+        def marks():
+            return {(m["session"], m["swing"]): m["toe_mm"] for m in read_rows(self.proj / "data" / "strike_marks.csv")}
+        put = marks()
+        self.assertTrue(put and set(put.values()) == {"4.0"}, put)
+        session, swing = next(iter(put))
+        self.assertTrue(self.post("/api/strike/mark", {"session": session, "swing": swing, "toe": 9, "high": 1})["ok"])
+        self.assertEqual(self.phone("/api/phone/tests", dict(sheet, rev=6))[0], 200)
+        self.assertEqual(marks()[session, swing], "9.0")
+        self.assertEqual(self.phone("/api/phone/tests", self.sheet([*self.recs, other], rev=7))[0], 200)
+        self.assertEqual(marks(), {(session, swing): "9.0"})
+        # a damaged file: the copy before it
+        (days / "20261230T093000.json").write_text("{")
+        self.assertEqual(self.get("/api/lab_tests")["days"][0]["id"], "20261230T093000")
+
+    def test_6_tee_heights(self):
+        """The player's tee heights: from the phone by recording, changed on the Mac, never in data/raw/."""
+        self.assertEqual(self.phone("/api/phone/tees", {"tees": {}}, token=None)[0], 401)
+        rec = rebuild_record(self.recs[0], swing_id=881)
+        self.assertEqual(self.upload(rec)[0], 200)
+        c, k = self.phone("/api/phone/swings/commit", {"swings": self.items([rec])})
+        at = k["swings"][bl.record_hash(rec)]
+        raw, sha = tree_hashes(self.proj / "data" / "raw"), bl.record_hash(rec)
+        tee = lambda: next(s["tee_in"] for s in self.get(f"/api/session/{at['session']}")["swings"] if s["swing"] == at["swing"])
+        self.assertIsNone(tee())
+        for bad in ({}, {"tees": [1]}, {"tees": {sha: 9}}, {"tees": {sha: True}}, {"tees": {sha: "x"}}):
+            self.assertEqual(self.phone("/api/phone/tees", bad)[0], 400, bad)
+        c, r = self.phone("/api/phone/tees", {"tees": {sha: 1.4, "f" * 64: 2}})
+        self.assertEqual((c, r["saved"], tee()), (200, [sha], 1.4))
+        self.assertEqual(self.get(f"/api/v2orient/{at['session']}/{at['swing']}")["tee_in"], 1.4)
+        mine = {"session": at["session"], "swing": at["swing"]}
+        self.assertFalse(self.post("/api/tee", {"tee_in": 1, "swings": [mine, dict(mine, swing=99)]})["ok"])
+        self.assertFalse(self.post("/api/tee", {"tee_in": -1, "swings": [mine]})["ok"])
+        self.assertEqual(tee(), 1.4)
+        self.assertTrue(self.post("/api/tee", {"tee_in": 0, "swings": [mine]})["ok"])
+        self.assertEqual(tee(), 0)
+        self.assertEqual(self.phone("/api/phone/tees", {"tees": {sha: None}})[0], 200)
+        self.assertIsNone(tee())
+        self.assertEqual(tree_hashes(self.proj / "data" / "raw"), raw)
+
+    def test_6b_paths_from_the_videos(self):
+        self.assertEqual(self.phone("/api/phone/paths", {"sha256": []}, token=None)[0], 401)
+        rec = rebuild_record(self.recs[0], swing_id=882)
+        self.assertEqual(self.upload(rec)[0], 200)
+        self.phone("/api/phone/swings/commit", {"swings": self.items([rec])})
+        sha = bl.record_hash(rec)
+        self.assertEqual(self.phone("/api/phone/paths", {"sha256": [sha, "f" * 64]}), (200, {"ok": True, "paths": {sha: {"state": "none"}}}))
+        self.assertEqual(self.phone("/api/phone/paths", {"sha256": sha})[0], 400)
+
+    def test_7_tee_of_recorded_swings(self):
+        """What the Mac records gets the height set when the swing was made; nothing that goes wrong there stops the recording."""
+        code = """if 1:
+            import time, json
+            from swinglab import tee, settings
+            from swinglab.recorder import RECORDER
+            now = lambda: time.time() * 1000
+            old = now() - 5000
+            assert settings.save_ui_settings({"ui": {"tee_in": 1.5}})["ok"]
+            assert not settings.save_ui_settings({"ui": {"tee_in": 9}})["ok"]
+            time.sleep(.01); between = now(); time.sleep(.01)
+            settings.save_ui_settings({"ui": {"tee_in": 0}})
+            time.sleep(.01)
+            for n, ms in enumerate((old, between, now(), None), 1):
+                RECORDER.emit("swing", "", session="s", swing=n, **({} if ms is None else {"impact_wall_ms": ms}))
+            got = [tee.tee_of("s", n) for n in (1, 2, 3, 4)]
+            text = tee.TEES.read_text()
+            tee.TEES.write_text("\\ufeff" + text, encoding="utf-8")          # saved by a spreadsheet program
+            got.append(tee.tee_of("s", 2)); tee.set_tees({("s", 9): 2}); got.append(tee.tee_of("s", 2))
+            tee.TEES.write_text("nothing,here\\n1,2\\n")
+            RECORDER.emit("swing", "", session="s", swing=5, impact_wall_ms=now())
+            print(json.dumps([got, tee.TEES.read_text(), RECORDER.events[-1]["kind"]]))"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([sys.executable, "-c", code], cwd=REPO / "web", capture_output=True, text=True,
+                               env=dict(os.environ, GPP_PROJECT=tmp, GPP_VAULT=tmp, SWINGLAB_APP_DIR=tmp + "/app",
+                                        PYTHONPATH=str(REPO / "tools")))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout.splitlines()[-1]), [[None, 1.5, 0, None, 1.5, 1.5], "nothing,here\n1,2\n", "swing"])
+
     def test_4_full_app_routes_still_refused(self):
         self.assertEqual(self.phone("/api/sessions")[0], 403)       # Phone access is off: only /api/phone/*
 

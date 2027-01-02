@@ -543,7 +543,9 @@ def open_port(port):
               "Close that first: another logger (q), a serial monitor (Ctrl-C), or ask Claude to stop its run.")
         return None
     try:
-        ser = serial.Serial(port, BAUD, timeout=0.1, exclusive=True)
+        # a test's pretend board: macOS refuses BAUD, a non-standard speed, on a pseudo-terminal
+        baud = 115200 if port.startswith(("/dev/ttys", "/dev/pts/")) else BAUD
+        ser = serial.Serial(port, baud, timeout=0.1, exclusive=True)
     except serial.SerialException as e:
         print(f"Can't open {port}: {e}\nIs the Serial Monitor still open, or is the port name wrong?")
         return None

@@ -1,5 +1,7 @@
 // Swing Lab's building blocks for the phone, after web/static/style.css and stage.css: full-width bands instead of cards,
 // big numbers in the look's own letters, plain "estimate" words, buttons, the text switch, the swing curve.
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../logic/goals.dart';
@@ -490,23 +492,28 @@ class SwingCurve extends StatelessWidget {
   final List<(double, double)> pts;
   final double? takeaway, top, impact;
   final double height;
-  const SwingCurve({super.key, required this.pts, this.takeaway, this.top, this.impact, this.height = 90});
+
+  /// A moment to point at (the video's), in the curve's own ms.
+  final double? at;
+  const SwingCurve({super.key, required this.pts, this.takeaway, this.top, this.impact, this.height = 90, this.at});
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'How fast the club turned, from the takeaway to after impact',
     child: SizedBox(
       height: height,
       width: double.infinity,
-      child: CustomPaint(painter: _CurvePainter(pts, takeaway, top, impact, SL.of(context))),
+      child: CustomPaint(painter: _CurvePainter(pts, takeaway, top, impact, at, SL.of(context))),
     ),
   );
 }
 
 class _CurvePainter extends CustomPainter {
   final List<(double, double)> pts;
-  final double? tk, top, imp;
+  final double? tk, top, imp, at;
   final SL t;
-  _CurvePainter(this.pts, this.tk, this.top, this.imp, this.t);
+  // the curve can stop just before impact (a hit shakes the gyro): the line stays in the picture
+  _CurvePainter(this.pts, this.tk, this.top, double? imp, this.at, this.t)
+    : imp = imp == null || pts.isEmpty ? imp : math.min(imp, pts.last.$1);
   @override
   void paint(Canvas c, Size s) {
     if (pts.length < 2) return;
@@ -535,8 +542,14 @@ class _CurvePainter extends CustomPainter {
     if (imp != null) {
       c.drawRect(Rect.fromLTWH(x(imp!) - 1, 0, 2, s.height), Paint()..color = t.pop);
     }
+    if (at != null && at! >= t0 && at! <= t1) {
+      final i = pts.indexWhere((p) => p.$1 >= at!), b = pts[i], a = pts[i == 0 ? 0 : i - 1];
+      final f = b.$1 == a.$1 ? 0.0 : (at! - a.$1) / (b.$1 - a.$1), y = a.$2 + (b.$2 - a.$2) * f;
+      c.drawRect(Rect.fromLTWH(x(at!) - 0.75, 0, 1.5, s.height), Paint()..color = t.ink);
+      c.drawCircle(Offset(x(at!), s.height - 2 - y / ymax * (s.height - 6)), 5, Paint()..color = t.ink);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _CurvePainter o) => o.pts != pts || o.t != t;
+  bool shouldRepaint(covariant _CurvePainter o) => o.pts != pts || o.t != t || o.at != at;
 }

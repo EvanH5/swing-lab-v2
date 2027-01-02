@@ -48,13 +48,18 @@
     too), the CAD standing in without an alignment, and nothing on the bench (no head set).
 17. Missing rows before impact (2026-12-21): gaps cut out of simulated swings are bridged close to the
     complete swing, or the impact angles, path and speeds are withheld.
+18. Real hits (2026-12-31): the gyro's false turns after a strike, put onto simulated swings, change nothing before it; a
+    knock on the way back or after the swing is no strike; without a strike, impact is where the shaft would meet the ball.
+    With the recordings of 2026-12-30 in the project: all 30 ball and tee hits are felt, none on the other swings.
+20. Takeaway and top from the head's own movement (2026-12-31): right when the hands pull away and the head turns round long
+    before the club stops turning; short swings and a missing alignment keep the turning's times.
 
 The double build must match exactly. The float build (what the nRF52 runs) is reported:
 any bin that differs, and whether the events are still identical.
 Writes data/processed/v2_host_tests/summary.txt + results.json. Exit code 1 on a mismatch.
 Stdlib only. Finds the data through logger/project_paths.py.
 """
-import contextlib, csv, io, json, math, os, subprocess, sys
+import contextlib, csv, io, json, math, os, re, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
@@ -91,11 +96,22 @@ def logged_events(row):
     return row.get("tempo_note") or "not logged"
 
 
+def ended_at_hit(row, prof):
+    """The tempo of a swing with a felt hit, from firmware 0.9.6 on: the board ends the profile at the hit, because the gyro reads
+    false swings after it. The bin the hit falls in may or may not be counted. Empty for every other swing."""
+    fw = re.fullmatch(r"swing_lab_v2 (\d+)\.(\d+)\.(\d+).*", row.get("fw") or "")
+    if not fw or tuple(map(int, fw.groups())) < (0, 9, 6) or row.get("v2_ball") != "yes":
+        return []
+    k = int((float(row["v2_impact_ms"]) - float(row["v2_profile_t0_ms"])) / BIN)
+    return [tempo_replay.analyze_tempo(prof[:n], True) for n in (k - 1, k)]
+
+
 # ---------------------------------------------------------------- profiles
 MAX_DPS = 3500   # 2000*sqrt(3): the most the v1 gyro can read (web/swinglab/library.py uses the same)
+MAX_DPS_V2 = 6929   # 4000*sqrt(3): the v2 one, which does read that in the shaking after a hit
 
 
-def clean_profile(path):
+def clean_profile(path, most=MAX_DPS):
     """Rows the serial link damaged (a cut row, a corrupt sample) are dropped, the same
     for C++ and Python. Returns (profile, list of dropped rows)."""
     prof, dropped = [], []
@@ -103,7 +119,7 @@ def clean_profile(path):
         for i, r in enumerate(csv.reader(f)):
             if i == 0:
                 continue
-            if len(r) == 2 and r[1].strip().isdigit() and int(r[1]) <= MAX_DPS:
+            if len(r) == 2 and r[1].strip().isdigit() and int(r[1]) <= most:
                 prof.append(int(r[1]))
             else:
                 dropped.append(",".join(r))
@@ -111,7 +127,7 @@ def clean_profile(path):
 
 
 def profile_tests(lines):
-    files, logs, damaged, run_files = [], {}, {}, {}
+    files, logs, damaged, run_files, most = [], {}, {}, {}, {}
     clean_dir = BUILD / "cleaned"
     dirs = sorted(p for p in RAW.iterdir() if p.is_dir()) + sorted(p for p in RECOVERED.iterdir() if p.is_dir())
     for d in dirs:
@@ -123,7 +139,8 @@ def profile_tests(lines):
                 continue
             files.append(f)
             logs[str(f)] = rows.get(f.name, {})
-            prof, dropped = clean_profile(f)
+            most[str(f)] = MAX_DPS_V2 if (rows.get(f.name, {}).get("fw") or "").startswith("swing_lab_v2") else MAX_DPS
+            prof, dropped = clean_profile(f, most[str(f)])
             run_files[str(f)] = f
             lp = logs[str(f)].get("tempo_peak_ms")
             if lp and int(lp) >= len(prof) * BIN:       # report cut off before the logged peak
@@ -139,7 +156,7 @@ def profile_tests(lines):
     fails, results = 0, []
     lines.append(f"## Logged profiles: {len(files)} files")
     for f in files:
-        prof, _ = clean_profile(f)
+        prof, _ = clean_profile(f, most[str(f)])
         ref = {"old": tempo_replay.analyze_tempo(prof, False), "new": tempo_replay.analyze_tempo(prof, True)}
         row = logs[str(f)]
         t = datetime.fromisoformat(row["time"]) if row.get("time") else None
@@ -157,6 +174,9 @@ def profile_tests(lines):
                     notes.append(f"{b} {r}: C++ {as_tuple(got[r])} vs Python {ref[r]}")
         if row:
             lg = logged_events(row)
+            at_hit = ended_at_hit(row, prof)
+            if at_hit:
+                ref[rule] = lg if lg in at_hit else at_hit[-1]
             if lg != ref[rule]:
                 if str(f) in damaged:   # the board saw the undamaged profile
                     notes.append(f"damaged in transmission ({len(damaged[str(f)])} row(s) dropped: "
@@ -171,7 +191,7 @@ def profile_tests(lines):
         fails += not ok
         desc = ref[rule] if isinstance(ref[rule], str) else "start/top/peak " + "/".join(str(i * BIN) for i in ref[rule]) + " ms"
         results.append({"file": name, "rule": rule, "ok": ok, "events": desc, "notes": notes})
-        lines.append(f"- {'PASS' if ok else 'FAIL'} {name} ({rule} rule): {desc}" + (f"  [{'; '.join(notes)}]" if notes else ""))
+        lines.append(f"- {'PASS' if ok else 'FAIL'} {name} ({rule} rule{', ended at the hit' if row and at_hit else ''}): {desc}" + (f"  [{'; '.join(notes)}]" if notes else ""))
     nd = len(damaged)
     lines.append(f"Profiles: {len(files) - fails}/{len(files)} pass. C++ (double and float) = Python on all {len(files)}; "
                  f"= the logged tempo on {len(files) - nd}; {nd} damaged in transmission can't be compared "
@@ -582,7 +602,9 @@ def report_tests(lines):
         # 1 ms event times (for the Swing Lab), on the raw block's clock = the sim file's clock
         tr = json.load(open(out / f"{name}_truth.json"))["events_ms"]
         ev = {k: float(row.get(f"v2_{k}_ms") or "nan") for k in ("takeaway", "top", "impact")}
-        errs = {"takeaway": ev["takeaway"] - tr["takeaway"], "top": ev["top"] - tr["top"], "impact": ev["impact"] - tr["impact"]}
+        head = row.get("v2_top_by") == "head"           # takeaway and top: when the head moves off and turns round
+        errs = {"takeaway": ev["takeaway"] - tr["head_start" if head else "takeaway"],
+                "top": ev["top"] - tr["head_top" if head else "top"], "impact": ev["impact"] - tr["impact"]}
         checks.append((f"swing {i}: 1 ms events on the raw clock vs truth (takeaway {errs['takeaway']:+.1f}, "
                        f"top {errs['top']:+.1f}, impact {errs['impact']:+.1f} ms; within 10 ms)",
                        all(abs(e) <= 10 for e in errs.values())))
@@ -1118,12 +1140,20 @@ def board_tests(lines):
         a = json.loads(subprocess.run(base + [str(out / f"{name}.csv")], check=True, capture_output=True, text=True).stdout)
         b = json.loads(subprocess.run(base + ["--no-align", str(out / f"{name}.csv")], check=True, capture_output=True,
                                       text=True).stdout)
-        same_core = (b.get("ok") and not b.get("aligned") and a.get("t") == b.get("t") and a.get("ball") == b.get("ball")
-                     and abs(a.get("speed_c_impact", 0) - b.get("speed_c_impact", 1)) < 1e-6 and b.get("address_loft_deg") == 0)
+        # without a strike, impact is where the shaft is back at address, which only a known shaft can tell: within 2 ms here
+        at = [x.get("t", {}).pop("impact", -9) for x in (a, b)]
+        close = at[0] == at[1] if a.get("ball") else abs(at[0] - at[1]) < 2
+        # takeaway and top are the head's then, the turning's here. The head moves 5 mm up to 18 ms before the turning counts, and
+        # these downswings start so softly (0.004 deg in the first 13 ms) that the head's top is only good to that
+        for k, lim in (("takeaway", 25), ("top_reversal", 15)):
+            at = [x.get("t", {}).pop(k, -99) for x in (a, b)]
+            close = close and abs(at[0] - at[1]) < lim
+        same_core = (b.get("ok") and not b.get("aligned") and close and a.get("t") == b.get("t") and a.get("ball") == b.get("ball")
+                     and abs(a.get("speed_c_impact", 0) - b.get("speed_c_impact", 1)) < (1e-6 if a.get("ball") else 0.3) and b.get("address_loft_deg") == 0)
         ok = a.get("ring_same_as_array") and b.get("ring_same_as_array") and a.get("aligned") and same_core
         fails += not ok
         lines.append(f"- {'PASS' if ok else 'FAIL'} {name}: report from the ring identical to the array copy (aligned and not); "
-                     f"without alignment the same events, ball call and speed c, club angles left out")
+                     f"without alignment the same events, ball call and speed c (takeaway, top and an air swing's impact close by), club angles left out")
     # 6. the stored accel scale is applied: a copy of a sim with its low-g scaled by (1.02, 0.98, 1.01)
     name = "v2_ball_closed"
     tr = json.load(open(out / f"{name}_truth.json"))
@@ -1867,6 +1897,269 @@ def gap_tests(lines):
     return fails
 
 
+REAL_DAY = "2026-12-30_7Iron_"
+REAL_HITS = {"07": 2, "08": 8, "09": 20}             # ball and tee hits in each session; 08's swing 5 missed the tee
+
+
+def real_hit_tests(lines):
+    """What a real strike does to the sensors (2026-12-30), and what must not count as one."""
+    from concurrent.futures import ThreadPoolExecutor
+    out = BUILD / "sim"
+    lines.append("## Real hits: found by the first jolt, the false gyro readings after them left out")
+    r = ",".join(map(str, json.load(open(POSE))["in_sensor_axes"]["sensor_to_face_m"]))
+    base = ["--head", "v2.2", "--down-ms=400", "--ratio=2.9", "--arm-top=102", "--hinge-top=92", "--roll-top=-90", "--arm-power=2",
+            "--release-power=4", "--roll-release=3.5", "--plane-top-deg=5", "--plane-impact-deg=1", "--sway-mm=20", "--lift-mm=20", "--lag-deg=1.5",
+            "--lead-deg=2", "--droop-deg=1", "--tremor-deg=0.05"]
+
+    def run(p, *extra):
+        return json.loads(subprocess.run([str(BUILD / "v2_cli"), "--cad", "--sensor-to-face", r, *extra, str(p)], check=True, capture_output=True, text=True).stdout)
+
+    def edit(name, tag, change):                     # change(ms, row) on every row
+        p = out / f"{name}_{tag}.csv"
+        with open(p, "w") as f:
+            for ln in (out / f"{name}.csv").read_text().splitlines():
+                if ln[:1].isdigit():
+                    v = [int(x) for x in ln.split(",")]
+                    change(v[0] / 1000, v)
+                    ln = ",".join(map(str, v))
+                f.write(ln + "\n")
+        return p
+
+    def shake(at, length, dps):                      # the gyro back and forth from `at` ms on, a few samples each way
+        def f(ms, v):
+            if at <= ms < at + length:
+                left = 1 - (ms - at) / length
+                for i, k in ((1, 1), (2, -0.8), (3, 0.2)):
+                    v[i] = max(-32767, min(32767, v[i] + int(k * left * dps / 0.14 * math.sin((ms - at) * 1.1))))
+        return f
+
+    def knock(at, g):                                # one short jolt on the high-g sensor
+        def f(ms, v):
+            if at <= ms < at + 1.2:
+                v[9] += int(g / 0.010417)
+        return f
+    seeds = range(1, 5)
+    with ThreadPoolExecutor(4) as ex:
+        hits = list(ex.map(lambda s: run_sim(f"hit{s}", [*base, "--ball", f"--seed={s}"], "v2", out), seeds))
+        airs = list(ex.map(lambda s: run_sim(f"air{s}", [*base, f"--seed={s}"], "v2", out), seeds))
+    same = ("back_rev_ms", "down_rev_ms", "speed_c_impact", "face_deg", "dyn_loft_deg")
+    checks, bad = [], []
+    for s, tr in zip(seeds, hits):
+        t = tr["events_ms"]["impact"]
+        cleans = {x: run(out / f"hit{s}.csv", *x) for x in ((), ("--capture",))}
+        for length, dps in ((60, 3000), (120, 4500), (190, 6000)):
+            p = edit(f"hit{s}", "shake", shake(t + 0.6, length, dps))
+            for extra, clean in cleans.items():
+                d = run(p, *extra)
+                if not (d["ok"] and d["ball"] and d.get("capture_rows", 0) >= clean.get("capture_rows", 0) and all(abs(d[k] - clean[k]) < 0.1 for k in same)):
+                    bad.append((s, length, dps, extra, d.get("why"), d.get("ball")))
+    checks.append((f"24 strikes that shake the gyro for 60-190 ms: felt, and tempo, speed and angles as without the shaking {bad or ''}", not bad))
+    bad = []
+    for s, tr in zip(seeds, airs):
+        e, clean = tr["events_ms"], run(out / f"air{s}.csv")
+        for what, at in (("on the way back", (e["takeaway"] + e["top"]) / 2), ("at the top", e["top"]), ("100 ms before", e["impact"] - 100),
+                         ("50 ms before", e["impact"] - 50), ("50 ms after", e["impact"] + 50), ("0.15 s after", e["impact"] + 150)):
+            d = run(edit(f"air{s}", "knock", knock(at, 60)))
+            if not d["ok"] or d["ball"] or any(abs(d[k] - clean[k]) > 3 for k in same[:2]):
+                bad.append((s, what))
+    checks.append((f"24 swings with a 60 g knock, from the way back to 0.15 s after the swing: no strike, same tempo {bad or ''}", not bad))
+    bad = []
+    for s, tr in zip(seeds, hits):
+        t, clean = tr["events_ms"]["impact"], run(out / f"hit{s}.csv")
+        for before in (100, 45, 20, 10):
+            for g in (12, 60):
+                def both(ms, v, a=shake(t + 0.6, 190, 6000), b=knock(t - before, g)):
+                    a(ms, v)
+                    b(ms, v)
+                d = run(edit(f"hit{s}", "both", both))
+                if not d["ok"] or not d["ball"] or any(abs(d[k] - clean[k]) > (1 if k == "speed_c_impact" else 3 if k.endswith("_ms") else 0.3) for k in same):
+                    bad.append((s, before, g, {k: (d.get(k), clean[k]) for k in same}))   # 60 g for 1.2 ms is itself 0.7 m/s
+    checks.append((f"32 strikes with a smaller knock 10-100 ms before: the strike is the hit, same numbers {bad or ''}", not bad))
+    t = subprocess.run([str(BUILD / "v2_cli"), "--cad", "--sensor-to-face", r, "--report", str(out / "hit1_shake.csv")], check=True, capture_output=True, text=True).stdout
+    a = subprocess.run([str(BUILD / "v2_cli"), "--cad", "--sensor-to-face", r, "--report", str(out / "air1.csv")], check=True, capture_output=True, text=True).stdout
+    prof = [ln for ln in t[:t.index("SWING_END")].splitlines() if ln[:1].isdigit()]
+    peak = float(re.search(r"tempo_peak_ms\S* ?\S*: (\d+)", t).group(1))
+    after = float(prof[-1].split(",")[0]) - peak
+    checks.append((f"the report's profile runs on {after:.0f} ms after the strike (as after any swing: Swing Lab places live video by it)", 280 <= after <= 320))
+    checks.append(("shaft lean is reported with a strike, and left out where impact is the address direction itself",
+                   "# v2_shaft_lean_deg" in t and "# v2_shaft_lean_deg" not in a and "# v2_dyn_loft_deg" in a))
+    off, late = [], []
+    for s, tr in zip(seeds, airs):
+        # a wrist release that peaks late: the club gets faster still past the bottom
+        t = tr["events_ms"]["impact"]
+
+        def faster(ms, v):
+            if t - 5 <= ms < t + 25:
+                for i in (1, 2, 3):
+                    v[i] = int(v[i] * (1 + 0.02 * (ms - t + 5)))
+        d = run(edit(f"air{s}", "late", faster))
+        off.append(d["t"]["impact"] - t)
+        late.append(d["t"]["rate_peak"] - t)
+    checks.append((f"no strike, fastest {min(late):.0f} to {max(late):.0f} ms past the bottom: impact within {max(map(abs, off)):.1f} ms of it",
+                   min(late) > 5 and max(map(abs, off)) < 2))
+    early = []
+    for s in seeds:
+        a, b = (run(out / f"air{s}.csv", "--contact-lean", x)["t"]["impact"] for x in ("0", "4.4"))
+        early.append(a - b)
+    checks.append((f"no strike, the shaft 4.4 deg ahead of its address direction as at real hits: impact {min(early):.1f} to {max(early):.1f} ms sooner",
+                   1.5 < min(early) and max(early) < 5))
+    far = []
+    for s in seeds:                                  # without the club's directions impact is the fastest moment
+        plain = json.loads(subprocess.run([str(BUILD / "v2_cli"), str(out / f"air{s}.csv")], check=True, capture_output=True, text=True).stdout)
+        far.append(abs(run(out / f"air{s}.csv", "--contact-lean", "60")["t"]["impact"] - plain["t"]["impact"]))
+    checks.append((f"a lean the shaft never has there: impact falls back to the fastest moment (within {max(far):.2f} ms)", max(far) < 0.01))
+    felt, missed, false, n = 0, [], [], 0
+    for d in sorted(RAW.glob(REAL_DAY + "*")):
+        for row in csv.DictReader(open(d / "swings.csv", newline="")):
+            p = d / (row.get("raw_file") or "-")
+            if not p.exists() or not row.get("v2_align_shaft_x"):
+                continue
+            n += 1
+            x = run(p, "--axes", ",".join(row[f"v2_align_{w}_{a}"] for w in ("shaft", "face") for a in "xyz"))
+            hit = d.name[-2:] in REAL_HITS and (d.name[-2:], row["swing"]) != ("08", "5")
+            felt += hit and bool(x.get("ball"))
+            if hit and not x.get("ball"):
+                missed.append((d.name, row["swing"]))
+            if not hit and x.get("ball"):
+                false.append((d.name, row["swing"]))
+    if n:
+        checks.append((f"{n} real swings of 2026-12-30: {felt} hits felt, missed {missed or 'none'}, false {false or 'none'}",
+                       not missed and not false))
+    else:
+        lines.append("- (the recordings of 2026-12-30 aren't in this project: not replayed)")
+    fails = 0
+    for what, ok in checks:
+        fails += not ok
+        lines.append(f"- {'PASS' if ok else 'FAIL'} {what}")
+    lines.append(f"Real hits: {'PASS' if not fails else f'FAIL ({fails})'}\n")
+    return fails
+
+
+def head_top_tests(lines):
+    """20. Takeaway and top are the head's own (2026-12-31): hands that pull away around the top turn the head round 19 to 45 ms
+    before the club stops turning; a short swing whose head never comes over the player and a missing alignment keep the turning's."""
+    from concurrent.futures import ThreadPoolExecutor
+    ax = json.load(open(POSE))["in_sensor_axes"]
+    out, lens = BUILD / "head_top", ",".join(map(str, ax["sensor_to_face_m"]))
+    out.mkdir(parents=True, exist_ok=True)
+    lines.append("## Takeaway and top from the head's movement")
+    base = ["--head", "v2.2", "--down-ms=400", "--ratio=2.9", "--arm-top=102", "--hinge-top=92", "--roll-top=-90", "--arm-power=2",
+            "--release-power=4", "--roll-release=3.5", "--plane-top-deg=5", "--plane-impact-deg=1", "--sway-mm=20", "--lift-mm=20",
+            "--lag-deg=1.5", "--lead-deg=2", "--droop-deg=1", "--tremor-deg=0.05"]
+
+    def run(name, *extra):
+        r = subprocess.run([str(BUILD / "v2_cli"), *extra, "--sensor-to-face", lens, str(out / f"{name}.csv")], check=True, capture_output=True, text=True)
+        return json.loads(r.stdout)
+    cases = [(f"p{pull}{ball}{seed}", [f"--pull-mm={pull}", f"--seed={seed}", *(["--ball"] if ball else [])])
+             for pull in (0, 30, 60, 100) for ball in ("", "b") for seed in (1, 2)]
+    with ThreadPoolExecutor(4) as ex:
+        truths = list(ex.map(lambda c: run_sim(c[0], [*base, *c[1]], "v2", out)["events_ms"], cases))
+    start, top, gap = [], [], []
+    for (name, _), e in zip(cases, truths):
+        d = run(name, "--cad")
+        start.append(abs(d["t"]["takeaway"] - e["head_start"]))
+        top.append(abs(d["t"]["top_reversal"] - e["head_top"]) if d.get("head_times") else 999)
+        gap.append(e["top"] - e["head_top"])
+    checks = [(f"{len(cases)} swings whose head turns round up to {max(gap):.0f} ms before the club does: top within {max(top):.1f} ms of the head's, "
+               f"start within {max(start):.1f} ms", max(gap) > 40 and max(top) < 6 and max(start) < 4)]
+    plain = run("p60" + "1")
+    checks.append(("without the club's directions: the turning's times", plain["ok"] and not plain["head_times"]))
+
+    # a short gap in the samples away from the events: bridged, so the head's times stay; a long one: the turning's, marked uncertain
+    def cut(name, at, ms):
+        rows = (out / f"{name}.csv").read_text().splitlines(True)
+        t0 = next(int(ln.split(",")[0]) for ln in rows if ln[:1].isdigit())
+        keep = [ln for ln in rows if not (ln[:1].isdigit() and at <= (int(ln.split(",")[0]) - t0) / 1000 < at + ms)]
+        (out / "cut.csv").write_text("".join(keep))
+        return run("cut", "--cad")
+    worst, bad = 0, []
+    for name in ("p01", "p601", "p60b2"):
+        whole = run(name, "--cad")
+        t = whole["t"]
+        for ms in (6, 45):
+            for at in (t["takeaway"] + 300, t["takeaway"] + 600, t["top_reversal"] - 150, t["top_reversal"] + 100, t["impact"] - 150):
+                d = cut(name, at, ms)
+                off = abs(d["ratio_rev"] / whole["ratio_rev"] - 1) * 100 if d["ok"] else 999
+                worst = max(worst, off)
+                if not d.get("head_times") or d["tempo_uncertain"] or off > 3:
+                    bad.append((name, ms, round(at), d.get("head_times"), d.get("tempo_uncertain"), round(off, 1)))
+    checks.append((f"30 gaps of 6 and 45 ms away from the events: still the head's times, tempo ratio within {worst:.1f} % {bad or ''}", not bad))
+    d = cut("p601", run("p601", "--cad")["t"]["takeaway"] + 500, 90)
+    checks.append(("a 90 ms gap: the turning's times, tempo marked uncertain", d["ok"] and not d["head_times"] and d["tempo_uncertain"]))
+
+    # shorter swings: where the head hardly turns back, its top can't be told well from its speed
+    off, by = [], []
+    for arm, hinge in ((60, 30), (66, 42), (68, 45), (70, 42), (75, 45), (80, 50), (85, 60), (90, 70)):
+        for seed in (1, 2):
+            name = f"short{arm}_{seed}"
+            e = run_sim(name, [*[a for a in base if not a.startswith(("--arm-top", "--hinge-top"))], f"--arm-top={arm}", f"--hinge-top={hinge}",
+                               f"--seed={seed}"], "v2", out)["events_ms"]
+            d = run(name, "--cad")
+            by.append(d["head_times"])
+            off.append(abs(d["t"]["top_reversal"] - e["head_top" if d["head_times"] else "top"]))
+    checks.append((f"{len(off)} swings from a half swing up, {by.count(False)} by the turning: top within {max(off):.1f} ms",
+                   max(off) < 5 and by[-1] and not by[0]))
+    fails = 0
+    for what, ok in checks:
+        fails += not ok
+        lines.append(f"- {'PASS' if ok else 'FAIL'} {what}")
+    lines.append(f"Head's top: {'PASS' if not fails else f'FAIL ({fails})'}\n")
+    return fails
+
+
+def setup_angle_tests(lines):
+    """19. The setup angle test (logger/setup_angles.py) against a pretend board: 10 positions; refused: one reading while
+    moving, one leaning too far back, one where the club moved under the phone."""
+    import pty
+    import tempfile
+    import threading
+    lines.append("## Setup angles over USB against a phone's level")
+    board, port = pty.openpty()
+    asked = []
+
+    def pretend():
+        while True:
+            try:
+                if b"g" not in os.read(board, 64):
+                    continue
+            except OSError:
+                return
+            asked.append(1)
+            n = len(asked)                           # 1, 2: position 1 before and after; 3 no reading; 4 too far; 5, 6 moved
+            body = ("# it moved (gyro sd 2.00 dps, accel sd 30.0 mg) - steady it, hands off, and measure again" if n == 3
+                    else f"# loft_deg: {51.8 if n == 4 else 31.5}\r\n# lie_deg: {61.0 if n == 6 else 62.2}\r\n# calibrated: yes")
+            os.write(board, f"ANGLES_BEGIN\r\n{body}\r\nANGLES_END\r\n".encode())
+
+    threading.Thread(target=pretend, daemon=True).start()
+    # position 1: lie as the level's other side (27 = 63), a typing slip, a second lie that differs and a third.
+    # Then three refused goes, 8 plain positions, and a last one with the loft 2 degrees out.
+    typed = ["", "27", "x", "31", "60", "59", "63", "", "", "", *["63", "31"] * 2] + ["", *["63", "31"] * 2] * 8 + ["", *["63", "33.5"] * 2]
+    with tempfile.TemporaryDirectory() as tmp:
+        r = subprocess.run([sys.executable, str(REPO / "logger" / "setup_angles.py"), os.ttyname(port)], input="\n".join(typed) + "\n",
+                           capture_output=True, text=True, timeout=60, env={**os.environ, "GPP_PROJECT": tmp})
+        files = list(Path(tmp).glob("data/lab_tests/setup_angles_*.csv"))
+        rows = list(csv.DictReader(open(files[0]))) if files else []
+    os.close(port)
+    out = r.stdout
+    checks = [
+        (f"10 positions saved ({len(rows)}), the unsteady, the far leaning and the moved one asked for again", len(rows) == 10
+         and all(out.count(x) == 1 for x in ("it moved", "leans too far", "The club moved while"))),
+        ("a second reading that differs asks for a third; the numbers are saved as typed", bool(rows) and rows[0]["typed_lie"] == "27 60 63"
+         and rows[0]["typed_loft"] == "31 59" and float(rows[0]["phone_loft_deg"]) == 31),
+        ("27 on the level is read as 63 (its other side)", bool(rows) and float(rows[0]["phone_lie_deg"]) == 63),
+        ("lie: average 0.8, goal met", bool(re.search(r"lie +average 0\.8 .*: goal met", out))),
+        ("loft: largest 2.0, goal not met", bool(re.search(r"loft +average 0\.\d .*largest 2\.0 .*: goal not met", out))),
+    ]
+    fails = 0
+    for what, ok in checks:
+        fails += not ok
+        lines.append(f"- {'PASS' if ok else 'FAIL'} {what}")
+    if fails:
+        lines.append(out[-800:] + r.stderr[-800:])
+    lines.append(f"Setup angles: {'PASS' if not fails else f'FAIL ({fails})'}\n")
+    return fails
+
+
 def main():
     subprocess.run(["make", "-s", "-C", str(HERE), "all"], check=True)
     lines = [f"# swingcore host tests ({datetime.now():%Y-%m-%d %H:%M})",
@@ -1888,7 +2181,10 @@ def main():
     f15 = fault_tests(lines)
     f16 = head_tests(lines)
     f17 = gap_tests(lines)
-    nf = f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 + f16 + f17
+    f18 = real_hit_tests(lines)
+    f19 = setup_angle_tests(lines)
+    f20 = head_top_tests(lines)
+    nf = f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 + f16 + f17 + f18 + f19 + f20
     lines.append(f"RESULT: {'PASS' if nf == 0 else f'FAIL ({nf})'}")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "summary.txt").write_text("\n".join(lines) + "\n")

@@ -1,7 +1,9 @@
 // The screens without a club: Today's empty state, the simplified club settings, a stored swing on
 // Today / Swings / its own page (verdict, goal rows, tip, the curve), Progress.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +19,7 @@ import 'package:swing_lab_app/main.dart';
 import 'package:swing_lab_app/protocol/board.dart';
 import 'package:swing_lab_app/protocol/record.dart';
 import 'package:swing_lab_app/ui/face_map.dart';
+import 'package:swing_lab_app/ui/pages/replay_page.dart';
 import 'package:swing_lab_app/ui/shell.dart';
 import 'package:swing_lab_app/ui/tokens.dart';
 
@@ -24,6 +27,15 @@ import 'sim_transport.dart';
 
 AppModel model(SwingStore store) =>
     AppModel(ClubLink(store: store, clubs: Clubs(), connector: () async => null), Prefs());
+
+/// A simulated hit as a club without the alignment calibration would give it: read from how it twisted the head.
+SwingRecord uncalibrated(String name) {
+  final c = File('test/fixtures/$name.rec').readAsBytesSync();
+  final at = latin1.decode(c).indexOf('v2_aligned: cal') + 'v2_aligned: '.length;
+  c.setRange(at, at + 3, ascii.encode('cad'));
+  ByteData.sublistView(c).setUint32(c.length - 4, crc32(c, c.length - 4), Endian.little);
+  return SwingRecord.parse(c);
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -249,8 +261,7 @@ void main() {
     final store = SwingStore(Directory.systemTemp.createTempSync('swinglab_w8_'));
     await tester.runAsync(() async {
       await store.load();
-      final rec = SwingRecord.parse(File('test/fixtures/printed_head_foam.rec').readAsBytesSync());
-      await store.add(rec, club: '7 Iron', time: DateTime.now());
+      await store.add(uncalibrated('printed_head_foam'), club: '7 Iron', time: DateTime.now());
     });
     final m = model(store);
     await tester.pumpWidget(SwingLabApp(model: m));
@@ -283,6 +294,64 @@ void main() {
     await tester.tapAt(face.topLeft + Offset((48 - k.toe!) * mm, (46 - k.high!) * mm));
     await work();
     expect(find.text('The contact'), findsOneWidget);
+  });
+
+  testWidgets('the contact map: a real hit the calibrated club missed is shown, as an estimate', (tester) async {
+    tester.view.physicalSize = const Size(390, 5000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = SwingStore(Directory.systemTemp.createTempSync('swinglab_w8b_'));
+    await tester.runAsync(() async {
+      await store.load();
+      final rec = File('test/fixtures/printed_head_plastic_missed.rec').readAsBytesSync(); // 2026-12-30, ball 9
+      await store.add(SwingRecord.parse(rec), club: '7 Iron', time: DateTime.now());
+    });
+    final m = model(store);
+    await tester.pumpWidget(SwingLabApp(model: m));
+    Future<void> work() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await work();
+    final k = m.strikes.known(store.swings.single)!;
+    expect((store.swings.single.asSent.ball, store.swings.single.ball), (false, true)); // read again: it was a hit
+    expect((k.hit, k.missed, k.jolt, k.sure), (true, true, true, true));
+    expect(k.toe, closeTo(9.5, 0.06)); // Swing Lab's answer for the same swing
+    expect(k.high, closeTo(-12.6, 0.06));
+    final map = find.bySemanticsLabel('The clubface. The hit was ${spotWords(k.toe!, k.high!)}.');
+    expect(map, findsOneWidget);
+    await tester.tap(find.text('Open this swing'));
+    await work();
+    expect(map, findsOneWidget);
+    expect(find.textContaining('The club itself missed this hit'), findsOneWidget);
+    expect(find.textContaining('it was typically 6 to 9 mm off'), findsOneWidget);
+    // its ball on a tee
+    expect(find.text('The ball: not set'), findsOneWidget);
+    await tester.tap(find.text('Tee height'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('On a tee'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('tee-height')), '9');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type a height up to 4 in.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('tee-height')), '1,4');
+    await tester.tap(find.text('Save'));
+    await work();
+    await tester.pumpAndSettle();
+    expect(find.text('The ball: on a tee, 1.4 in high'), findsOneWidget);
+    expect((store.swings.single.teeIn, store.swings.single.ball), (1.4, true)); // still read again
+    final asked = await tester.runAsync(() => replayAsk(m, store.swings.single));
+    expect((asked!['track'] as Map)['tee_in'], 1.4);
+    expect((asked['track'] as Map)['rise_m'], closeTo(1.4 * 0.0254, 1e-6)); // the club meets it up there
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See the whole day'));
+    await work();
+    expect(find.textContaining('from the jolt the 320 g sensor felt'), findsOneWidget);
   });
 
   testWidgets('with the club: looking, ready, armed, and nothing left of it after stopping', (tester) async {
@@ -357,6 +426,8 @@ void main() {
 
 class _Ping implements MacApi {
   final int code;
+  @override
+  Future<MacReply> send(String path, File file, {String contentType = 'video/quicktime'}) => throw UnimplementedError();
   _Ping(this.code);
   @override
   Future<MacReply> call(String path, {List<int>? body, String contentType = 'application/json'}) async =>

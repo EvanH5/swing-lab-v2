@@ -5,6 +5,7 @@ from .common import CAD, num
 from .clubs import CLUB_LIMITS, CLUB_TYPICAL, HANDS_IN_DEFAULT, club_key
 from .phone import PHONES, _ACCESS
 from .recorder import RECORDER
+from . import tee
 import headmodel
 import importer
 
@@ -90,6 +91,11 @@ def save_ui_settings(body):
     if "ui" in body:
         if not isinstance(body["ui"], dict) or len(json.dumps(body["ui"])) > 4000:
             return {"ok": False, "error": "ui must be a small object"}
+        if "tee_in" in body["ui"]:
+            v = body["ui"]["tee_in"]
+            if v is not None and tee._good(v) is None:
+                return {"ok": False, "error": f"the tee height must be between 0 and {tee.MOST:g} in"}
+            kw["tee_log"] = tee.noted(s.get("tee_log"), v)
         kw["ui"] = dict(s.get("ui") or {}, **body["ui"])
     if "phone_access" in body:
         kw["phone_access"] = bool(body["phone_access"])

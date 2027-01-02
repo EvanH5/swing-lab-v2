@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swing_lab_app/camera/slowmo_camera.dart';
+import 'package:swing_lab_app/data/clips.dart';
 import 'package:swing_lab_app/data/club_link.dart';
 import 'package:swing_lab_app/data/clubs.dart';
 import 'package:swing_lab_app/data/swing_store.dart';
@@ -19,10 +21,14 @@ import 'package:swing_lab_app/logic/goals.dart';
 import 'package:swing_lab_app/main.dart';
 import 'package:swing_lab_app/protocol/record.dart';
 import 'package:swing_lab_app/ui/pages/day_page.dart';
+import 'package:swing_lab_app/ui/pages/film_page.dart';
 import 'package:swing_lab_app/ui/pages/settings_page.dart';
 import 'package:swing_lab_app/ui/pages/swing_page.dart';
+import 'package:swing_lab_app/ui/pages/videos_page.dart';
 import 'package:swing_lab_app/ui/shell.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import 'fake_camera.dart';
 import 'fonts.dart';
 import 'sim_transport.dart';
 
@@ -72,7 +78,30 @@ void main() {
           );
         }
       });
-      final m = AppModel(ClubLink(store: store, clubs: Clubs(), connector: () async => null), Prefs());
+      VideoPlayerPlatform.instance = FakePlayer();
+      final clips = ClipStore(Directory('${store.dir.path}/clips')), cam = FakeCamera();
+      await tester.runAsync(() async {
+        await clips.load();
+        final last = numbered(store).last.e, t = last.time!;
+        for (final c in [
+          Clip(Clip.nameFor(t, 'front', clipKey(last)), 'front', t, 3, swing: clipKey(last), hit: 2, hitBy: 'sound'),
+          Clip(
+            Clip.nameFor(t.subtract(const Duration(days: 2)), 'behind', null),
+            'behind',
+            t.subtract(const Duration(days: 2)),
+            9,
+          ),
+        ]) {
+          File(clips.path(c)).writeAsBytesSync(Uint8List(24000000));
+          await clips.add(c);
+        }
+      });
+      final m = AppModel(
+        ClubLink(store: store, clubs: Clubs(), connector: () async => null),
+        Prefs(),
+        clips: clips,
+        camera: cam,
+      );
 
       /// Pictures decode, recordings are read and the contacts worked out on real time, not the test's.
       Future<void> settle() async {
@@ -86,7 +115,7 @@ void main() {
         await settle();
         await tester.runAsync(() async {
           final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer; // the root: DPR already applied
-          final img = await layer.toImage(Offset.zero & size);
+          final img = await layer.toImage(Offset.zero & tester.view.physicalSize);
           final png = await img.toByteData(format: ui.ImageByteFormat.png);
           File('$out/${dark ? 'dark' : 'light'}_$name.png').writeAsBytesSync(png!.buffer.asUint8List());
         });
@@ -110,6 +139,18 @@ void main() {
       await page('5_day', () => openDay(ctx, m, dayKey(DateTime.now())));
       await page('6_swing', () => openSwing(ctx, m, numbered(store).last));
       await page('7_settings', () => nav.push(MaterialPageRoute(builder: (_) => SettingsPage(model: m))));
+      await page('8_videos', () => openVideos(ctx, m));
+      tester.view.physicalSize = const Size(2532, 1170); // on its side
+      tester.view.padding = const FakeViewPadding(left: 47 * 3, right: 47 * 3, bottom: 21 * 3);
+      openFilm(ctx, m);
+      await settle();
+      cam.said.add(const CameraLevel(3, false));
+      await shot('9_film');
+      await tester.tap(find.text('Film'));
+      cam.said.add(const CameraLevel(0.4, false));
+      await shot('9_filming');
+      nav.pop();
+      await settle();
       debugDefaultTargetPlatformOverride = null;
       tester.view.reset();
     }, skip: out == null || (recs == null && !simAvailable));

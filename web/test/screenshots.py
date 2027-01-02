@@ -89,7 +89,7 @@ def pages(base):
         out.append(("swing-v1", f"#/s/{v1v[-1]['session']}/{v1v[-1]['swing']}"))
         out.append(("session", f"#/s/{v1v[-1]['session']}"))
     k = ",".join(f"{x['session']}:{x['swing']}" for x in (v2[:2] + v1v[-2:]))
-    out += [("progress", "#/progress"), ("compare", f"#/compare?k={k}"),
+    out += [("progress", "#/progress"), ("coach", "#/coach"), ("coach-example", "#/coach?example=face"), ("compare", f"#/compare?k={k}"),
             ("lab-record", "#/lab/record"), ("lab-import", "#/lab/import"), ("lab-video", "#/lab/video"),
             ("lab-raw", "#/lab/raw")]
     if caps:

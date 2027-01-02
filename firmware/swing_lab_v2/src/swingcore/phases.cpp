@@ -76,6 +76,8 @@ Phases findPhases(const PhaseInput &in, const PhaseConfig &cfg, real *rate) {
   uint32_t a = idxAt(S, n, (real)in.v1_peak_ms - r), b = idxAt(S, n, (real)in.v1_peak_ms + 5 + r);
   if (a >= n) { p.why = "peak outside the data"; return p; }
   if (b > n) b = n;
+  if (in.hit && b > in.hit) b = in.hit;                    // after a strike the gyro reads false turns
+  if (a >= b) { p.why = "peak outside the data"; return p; }
   int32_t ip = (int32_t)a;
   for (uint32_t i = a; i < b; i++) if (rate[i] > rate[ip]) ip = (int32_t)i;
   p.impact = ip;

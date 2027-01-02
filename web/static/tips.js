@@ -9,7 +9,7 @@
  * against the player's goal, never technique advice: the measurements aren't checked against
  * references yet (decided 2026-11-23). When any input of the chosen rule is unchecked (every v2
  * number until a reference session), the verdict stays neutral and `estimate` is true.
- * A real coaching engine can replace this file later; pages only call verdict().
+ * This is about one swing. Habits over many swings, with a drill, are the coach's (coach/engine.js, #/coach).
  */
 const isNum = (v) => typeof v === "number" && isFinite(v);
 const isV2 = (x) => x && x.board === "v2";

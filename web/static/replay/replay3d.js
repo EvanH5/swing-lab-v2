@@ -5,17 +5,23 @@
 // hands' modelled path. Drag / pinch to orbit and zoom. Preset cameras: face-on, down the line and from above,
 // framed on what the club really sweeps, and close-ups that follow the clubhead (for impact: the face's direction
 // against the target line, with faint heads every few ms before and after contact). Driven by /api/v2orient and
-// the swing page's playhead. The club's rotation is the sensor's; the hands move on a model (clubgeo.js
-// handsModel: the lead arm swinging from the chest, the wrists hinging), drawn as a faint line to the hands.
-import { axesAt, faceCentre, facePoint, handsAt, handsModel, headPath, loftedNormal, normalAt, qAt, readouts, toWorld } from "./clubgeo.js";
+// the swing page's playhead. The club's rotation is the sensor's, and for a calibrated club its place too, brought back
+// to the ball at impact; else the hands move on a model (clubgeo.js handsModel). The mat holds the club up: where
+// the sensor's errors would put it lower, it slides along the top. A hit with the club clearly still going down takes a divot (divot.js), and the club goes through it.
+import { axesAt, divotOf, faceCentre, facePoint, furthest, handsAt, handsModel, headPath, loftedNormal, normalAt, qAt, readouts, toWorld, withAfter } from "./clubgeo.js";
 import { YD, ballAt as flightAt } from "../flight/ballflight.js";
+import { depthAt } from "./divot.js";
 import { ballGeometry, ballMaterial, creasedGeometry, dropRenderer, lookNow, makeRange, satinMetal, warmUp, webglOk } from "./range.js";
+
+/** The way the head was going at impact in the replay's own world, deg: the path shown has the club's lean, or what the video found, taken off. */
+const rawPath = (o) => (o.path_deg || 0) + (o.lean_off_deg || 0);
 
 const SENSOR_COLOR = "#2f7fd0";          // the sensor's marker; the caption's swatch uses it too
 const FACE_COLOR = "#e0a32a";            // the middle of the face and where it points
 // slow -> fast
 const PATH = ["#f3ecd6", "#e2a93f", "#c9402b"];
 // a real club is a few pixels wide with the whole swing in view, so it's drawn larger there (the caption says so)
+const EST_COLOR = "#8fd0ff", WAY_COLOR = "#3d8ee6", PATH_M = 0.5, PLANE_M = 1.3;      // the estimated part, the way at impact, and how much the Path view shows each side of the ball
 const HEAD_X = 1.65, SHAFT_X = 2;
 
 // light copies of the CAD heads, kept for the page's life (they don't change while it's open)
@@ -101,7 +107,8 @@ async function makeReplay3D(o, opts = {}) {
   const W = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
   const L = o.club.length_m;
   const total = (o.club.length_in || 0) * 0.0254 || L + 0.1;
-  const ev = opts.events || o.events || {};
+  o = withAfter(o);
+  const ev = opts.events || o.events || {}, EST = o.est_from ?? Infinity;      // from there on it's an estimate
 
   const el = document.createElement("div");
   el.className = "replay3d";
@@ -170,25 +177,93 @@ async function makeReplay3D(o, opts = {}) {
   scene.add(addr);
 
   const m4 = new THREE.Matrix4();
-  function put(grp, oo, q, Lc, hands = [0, 0, 0]) {
+  // how far the club must be raised for its lowest corner to lie on the mat. k: the size the head is drawn at
+  const corners = [];
+  { const p = headGeo ? headGeo.attributes.position : headBox.attributes.position, up = new Map();
+    for (let i = 0; i < p.count; i++) {
+      const c = headGeo ? [p.getX(i), p.getY(i), p.getZ(i)] : [p.getX(i) + fc[0], p.getY(i) + fc[1] + 0.008, p.getZ(i) + fc[2] - 0.009];
+      // the lowest corner in each thin slice across the head, toe to heel and front to back: enough for any way it's turned near the mat
+      const cell = Math.round(c[0] / 0.004) + "," + Math.round(c[2] / 0.004), was = up.get(cell);
+      if (!was || c[1] < was[1]) up.set(cell, c);
+    }
+    corners.push(...up.values()); }
+  // a divot, from where the middle of the face was at the hit, the way it was going there
+  const dig = opts.color || ev.impact == null ? null : divotOf(o), way = [1, 0], from = [0, 0];
+  const spotOf = (a, hands, Lc) => [0, 1].map((i) => hands[i] - a.s[i] * Lc + a.x[i] * fc[0] + a.s[i] * fc[1] + a.f[i] * fc[2]);
+  const past = (a, hands, Lc) => { const p = spotOf(a, hands, Lc); return (p[0] - from[0]) * way[0] + (p[1] - from[1]) * way[1]; };
+  if (dig) {
+    const rad = (rawPath(o) * Math.PI) / 180, left = o.q[0] && axesAt(o, o.q[0]).s[1] > 0 ? 1 : -1;
+    way[0] = Math.cos(rad); way[1] = -left * Math.sin(rad);
+    const p = spotOf(axesAt(o, qAt(o, ev.impact)), handsAt(o, ev.impact), L);
+    from[0] = p[0]; from[1] = p[1];
+  }
+  function raise(a, hands, Lc, k, through = false) {
+    const z0 = hands[2] - a.s[2] * Lc - groundY;           // the club's own origin above the mat
+    if (z0 > 0.25) return 0;
+    let low = 0;
+    for (const c of corners) low = Math.min(low, a.x[2] * c[0] + a.s[2] * c[1] + a.f[2] * c[2]);
+    if (through && dig) {
+      const x = past(a, hands, Lc) / k, u = (x - dig.start) / dig.length;
+      // in the ground the head's lowest corner runs along the divot's floor, and leaves it as it goes up
+      if (u > 0 && u < 1) { const z = z0 + low * k, off = -depthAt(dig, x) * k - z; return off > 0 ? off : off * Math.min(1, u * 8) * (1 - Math.max(0, u - 0.5) * 2); }
+    }
+    return Math.max(0, -(z0 + low * k));
+  }
+  function put(grp, oo, q, Lc, hands = [0, 0, 0], k = 1) {
     const a = axesAt(oo, q);
+    hands = [hands[0], hands[1], hands[2] + raise(a, hands, Lc, k, oo === o && grp !== addr)];
     m4.makeBasis(W(a.x), W(a.s), W(a.f));
     grp.quaternion.setFromRotationMatrix(m4);
     grp.position.copy(W(a.s.map((v, k) => hands[k] - v * Lc)));
   }
-  put(addr, o, o.q[0], L);
+  put(addr, o, o.q[0], L, undefined, HEAD_X);
 
   // ---- the path of the middle of the face (as the club is drawn), pale -> amber -> red with speed, up to the playhead
   const shades = PATH.map((c) => new THREE.Color(c)), big = fc.map((v) => v * HEAD_X);
   const shade = (u) => (u < 0.5 ? shades[0].clone().lerp(shades[1], u * 2) : shades[1].clone().lerp(shades[2], u * 2 - 1));
   const pathOf = (oo, t0, one) => {
-    const p = headPath(oo, t0, big), top = Math.max(1, ...p.V);
+    const p = headPath(oo, t0, big, (a, h) => raise(a, h, oo.club.length_m, HEAD_X, oo === o)), top = Math.max(1, ...p.V.filter((_, i) => oo !== o || p.T[i] <= EST));
     return { T: p.T, pts: p.P.length ? p.P.map(W) : [new THREE.Vector3(), new THREE.Vector3()], colors: one ? new THREE.Color(one) : p.V.map((v) => shade(Math.min(1, v / top) ** 1.5)) };
   };
   const t0 = ev.takeaway != null ? ev.takeaway - 50 : o.t_ms[0];
   const path = pathOf(o, t0, opts.color);
+  const measured = path.T.filter((t) => t <= EST).length;
   const trail = lineOf(THREE, path.pts, path.colors.length === 0 ? shades[0] : path.colors, opts.color ? 5.6 : 3.2);
   scene.add(trail);
+  const guess = (pts, n, dash) => (n > 1 && n < pts.length ? lineOf(THREE, pts.slice(n - 1), new THREE.Color(EST_COLOR), 3.2, { dash }) : null);
+  const est = guess(path.pts, measured, 0.09);
+  if (est) scene.add(est);
+  // the same at life size for the Path view, with the target line and the way the head was going at impact
+  const over = new THREE.Group();
+  let thin = null, thinEst = null;
+  if (o.head_at && ev.impact != null) {
+    const p = headPath(o, ev.top ?? t0, fc, (a, h) => raise(a, h, L, 1, true)), P = p.P.map(W), n = p.T.filter((t) => t <= EST).length;       // the way down
+    if (P.length > 2) {
+      thin = lineOf(THREE, P, path.colors.length ? path.colors.slice(-P.length) : path.colors, 4);
+      thin.userData.T = p.T; thin.userData.n = n;
+      thinEst = guess(P, n, 0.05);
+      const at = p.T.findIndex((t) => t >= ev.impact - 0.01), k = at < 0 ? P.length - 1 : Math.max(1, at), c = P[k],   // with no estimate the last reading can be just before the hit
+        y = groundY + 0.004, flat = (x, z) => new THREE.Vector3(c.x + x, y, c.z + z);
+      const a = (rawPath(o) * Math.PI) / 180, z = ((o.lean_off_deg || 0) * Math.PI) / 180, side = o.q[0] && axesAt(o, o.q[0]).s[1] > 0 ? 1 : -1;       // + is in to out: away from the golfer
+      over.add(thin, lineOf(THREE, [flat(-PATH_M * Math.cos(z), -PATH_M * Math.sin(z) * side), flat(PATH_M * Math.cos(z), PATH_M * Math.sin(z) * side)], new THREE.Color("#f4f3ea"), 2, { dash: 0.04 }),
+        lineOf(THREE, [flat(-PATH_M * Math.cos(a), -PATH_M * Math.sin(a) * side), flat(PATH_M * Math.cos(a), PATH_M * Math.sin(a) * side)], new THREE.Color(WAY_COLOR), 2.4));
+      if (thinEst) over.add(thinEst);
+      over.userData.at = c;
+      scene.add(over);
+    }
+  }
+
+  // from down the line: the swing plane, up from the ball toward the golfer, over the ground (dashed). Not with two swings to compare
+  const tilt = new THREE.Group();
+  if (o.plane_deg != null && !opts.color && ev.impact != null && path.pts.length > 2) {
+    const j = path.T.findIndex((t) => t >= ev.impact - 0.01), c = path.pts[j < 0 ? path.pts.length - 1 : j], T = (o.plane_deg * Math.PI) / 180, b = (((o.plane_way_deg || 0) + (o.lean_off_deg || 0)) * Math.PI) / 180;
+    const side = o.q[0] && axesAt(o, o.q[0]).s[1] > 0 ? 1 : -1, level = new THREE.Vector3(Math.sin(b), 0, -side * Math.cos(b));      // toward the golfer, square to the way the plane runs
+    const to = (deg, m) => c.clone().addScaledVector(level, Math.cos(deg) * m).add(new THREE.Vector3(0, Math.sin(deg) * m, 0));
+    tilt.add(lineOf(THREE, [c, to(T, PLANE_M)], new THREE.Color(WAY_COLOR), 2.6), lineOf(THREE, [c, to(0, 0.6)], new THREE.Color("#f4f3ea"), 2, { dash: 0.05 }),
+      lineOf(THREE, Array.from({ length: 25 }, (_, i) => to((T * i) / 24, 0.35)), new THREE.Color("#f4f3ea"), 1.6));
+    tilt.userData.tip = to(T, PLANE_M);
+    scene.add(tilt);
+  }
 
   // the hands (modelled, not measured): a faint line from the chest to the hands, and optionally their path
   const hm = handsModel(o), hub = W(hm.hub), white = new THREE.Color("#f4f3ea");
@@ -204,7 +279,7 @@ async function makeReplay3D(o, opts = {}) {
   const strobes = [], still = new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.7, transparent: true, opacity: 0.2 });
   if (ev.impact != null) for (let dt = -12; dt <= 8; dt += 4) {
     const t = ev.impact + dt;
-    if (t < o.t_ms[0] || t > o.t_ms[o.t_ms.length - 1]) continue;
+    if (t < o.t_ms[0] || t > Math.min(EST, o.t_ms[o.t_ms.length - 1])) continue;
     const g = headMesh(still);
     g.userData.t = t;
     put(g, o, qAt(o, t), L, handsAt(o, t));
@@ -218,7 +293,16 @@ async function makeReplay3D(o, opts = {}) {
 
   // ---- the ball: in front of the face at impact, then off along the simulated shot (without one: gone a moment later)
   let ball = null, ballAt = null, ballDir = null, ballSpeed = 0;
-  const at = (oo, t, p) => { const h = handsAt(oo, t); return W(toWorld(oo, axesAt(oo, qAt(oo, t)), p).map((v, k) => v + h[k])); };
+  // on a tee (o.tee_in: inches from the mat to the bottom of the ball) the ball is as high as the player said, whatever height the club's path gives
+  const BALL_R = 0.02135, teed = o.tee_in > 0 ? o.tee_in * 0.0254 : 0;
+  const aloft = !o.hit && !teed && o.place && o.place[2] > 0.02;      // nothing was hit and the head passed in the air: a ball would hang there
+  let peg = null;
+  const atTee = (p) => { if (teed) p.y = groundY + teed + BALL_R; return p; };
+  const at = (oo, t, p) => {
+    const h = handsAt(oo, t), a = axesAt(oo, qAt(oo, t)), w = W(toWorld(oo, a, p).map((v, k) => v + h[k]));
+    w.y += raise(a, h, oo.club.length_m, 1, oo === o);
+    return w;
+  };
   let shot = null, tracer = null, landed = null, began0 = 0, flown = -1;      // flown: seconds since the strike, -1 = still on the mat
   if (ev.impact != null) {
     ball = new THREE.Mesh(ballGeometry(THREE), mats.ball);
@@ -226,14 +310,24 @@ async function makeReplay3D(o, opts = {}) {
     ballDir = W(normalAt(o, axesAt(o, qAt(o, ev.impact))));
     const step = at(o, ev.impact, fc).sub(at(o, ev.impact - 4, fc));
     ballSpeed = (step.length() / 4) * 1.3;               // m per ms, off a mid iron: about 1.3 times the club's speed
-    ballAt = at(o, ev.impact, fc);
+    ballAt = atTee(at(o, ev.impact, fc));
     ballDir.y *= 0.55; ballDir.normalize();              // it leaves lower than the loft
     scene.add(ball);
+    if (teed) {                                          // a rubber tee: a wide foot, a narrow neck and a cup the ball rests in
+      const prof = [[0, 0], [0.017, 0], [0.017, 0.003], [0.0085, 0.006], [0.0062, teed * 0.55], [0.0095, teed + 0.0015], [0.0078, teed + 0.0015], [0, teed - 0.001]].map(([x, y]) => new THREE.Vector2(x, y));
+      peg = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), new THREE.MeshStandardMaterial({ color: 0xd9682b, roughness: 0.7 }));
+      peg.castShadow = peg.receiveShadow = true;
+      scene.add(peg);
+    }
   }
   /** Where on the face the ball is met (mm from the middle, + toe and up). */
+  let met = null;
+  const swung = ball && { dir: ballDir.clone(), speed: ballSpeed };
+  const meet = () => atTee(at(o, ev.impact, met ? facePoint(o, met.toe / 1000, met.high / 1000) : fc));
   function setSpot(p) {
     if (!ball) return;
-    ballAt = at(o, ev.impact, p ? facePoint(o, p.toe / 1000, p.high / 1000) : fc);
+    met = p;
+    ballAt = meet();
     draw(cur);
   }
   const TRACE = new THREE.Color("#fbf8ec");
@@ -241,10 +335,11 @@ async function makeReplay3D(o, opts = {}) {
   function setShot(x) {
     if (!ball) return;
     if (tracer) { scene.remove(tracer, landed); for (const m of [tracer, landed]) { m.geometry.dispose(); m.material.dispose(); } tracer = landed = null; }
+    if (shot) { ballAt = meet(); ballDir.copy(swung.dir); ballSpeed = swung.speed; }      // back to the ball that was really hit
     shot = x && x.flight.carry > 0 ? x : null;
     if (shot) {
       // the ball sits where the face met it
-      ballAt = at(o, ev.impact, facePoint(o, shot.club.toe, shot.club.high));
+      ballAt = atTee(at(o, ev.impact, facePoint(o, shot.club.toe, shot.club.high)));
       const v = shot.ball.v, P = shot.flight.points.map((p) => new THREE.Vector3(...p).add(ballAt)), end = P[P.length - 1];
       ballDir.set(...v).normalize(); ballSpeed = shot.ball.speed / 1000;
       tracer = lineOf(THREE, P, TRACE, 2.4);
@@ -300,7 +395,7 @@ async function makeReplay3D(o, opts = {}) {
   // Impact: close on the clubhead, following it. From above is the one that shows the face against the target line.
   const CLOSE = { above: [0.0, 1, 0.12], "face-on": [0.1, 0.25, 1], "down-the-line": [-1, 0.3, 0.12] };
   let current = "face-on";
-  const close = () => current.startsWith("impact"), flying = () => current === "shot";
+  const close = () => current.startsWith("impact"), birdsEye = () => current === "path", flying = () => current === "shot";
   const headPos = new THREE.Vector3();
   /** Nearest camera along direction d that sees every point (exact for a perspective camera). */
   function fit(points, d, margin) {
@@ -322,7 +417,7 @@ async function makeReplay3D(o, opts = {}) {
   let address = true, hands = false;
   /** What depends on the camera: the club's drawn size, and what each view shows. */
   function dress() {
-    const near = close(), k = near ? 1 : SHAFT_X;
+    const near = close() || birdsEye(), k = near ? 1 : SHAFT_X;
     for (const g of [club, addr, ghost && ghost.club]) if (g) {
       for (const x of g.userData.thick) x.scale.set(k, 1, k);
       g.userData.head.scale.setScalar(near ? 1 : HEAD_X);
@@ -333,7 +428,10 @@ async function makeReplay3D(o, opts = {}) {
     arc.visible = hands && !near && !shotCam;
     addr.visible = address && !near && !shotCam;
     if (tracer) tracer.visible = landed.visible = shotCam;
-    dots.visible = aim.visible = near;
+    if (est) est.visible = trail.visible;
+    over.visible = birdsEye();
+    tilt.visible = current === "down-the-line";
+    dots.visible = aim.visible = close();
     if (ghost) { ghost.club.visible = !shotCam; ghost.trail.visible = !near && !shotCam; }
     place.setClose(near);
   }
@@ -351,10 +449,10 @@ async function makeReplay3D(o, opts = {}) {
     const f = new THREE.Vector3(Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw));
     return { eye, target: eye.clone().addScaledVector(f, 8), fov: Math.min(75, (Math.max(tall, wide) * 180) / Math.PI) };
   }
-  /** "face-on" | "down-the-line" | "top" (the whole swing), "shot" (the simulated flight, once there is one), or "impact:above" | "impact:face-on" | "impact:down-the-line". */
+  /** "face-on" | "down-the-line" | "top" (the whole swing), "path" (from above, round the ball: the way through it against the target line), "shot" (the simulated flight, once there is one), or "impact:above" | "impact:face-on" | "impact:down-the-line". */
   function preset(name, resized) {
     const was = { p: camera.position.clone(), t: controls.target.clone() };
-    if (name === "shot" && !shot) name = "face-on";
+    if ((name === "shot" && !shot) || (name === "path" && !over.userData.at)) name = "face-on";
     current = name;
     const back = flying() ? behind() : null;
     camera.fov = back ? back.fov : 32;
@@ -369,7 +467,10 @@ async function makeReplay3D(o, opts = {}) {
     else if (close()) {
       const d = new THREE.Vector3(...(CLOSE[name.slice(7)] || CLOSE.above)).normalize();
       v = { target: headPos.clone(), eye: headPos.clone().addScaledVector(d, 0.42 / Math.min(1, camera.aspect / 1.3)) };
-    } else v = fit(sweep, new THREE.Vector3(...(DIRS[name] || DIRS["face-on"])), 0.84);
+    } else if (birdsEye()) {
+      const c = over.userData.at, up = PATH_M * 1.06 / Math.tan((camera.fov * Math.PI) / 360) / Math.min(camera.aspect, 1.9);
+      v = { target: c.clone(), eye: c.clone().add(new THREE.Vector3(0, up, up * 0.001)) };
+    } else v = fit(tilt.visible && tilt.userData.tip ? [...sweep, tilt.userData.tip] : sweep, new THREE.Vector3(...(DIRS[name] || DIRS["face-on"])), 0.84);
     if (ready && !calm.matches) tween = { ...was, v, s: performance.now() };
     else { tween = null; camera.position.copy(v.eye); controls.target.copy(v.target); }
     controls.update();
@@ -446,12 +547,14 @@ async function makeReplay3D(o, opts = {}) {
     const last = cur;
     cur = t;
     if (flying() && shot) { if (t < ev.impact - 0.5) flown = -1; else if (last < ev.impact - 0.5) hit(); }      // played through impact: off it goes
-    const q = qAt(o, t), hp = handsAt(o, t), near = close();
-    put(club, o, q, L, hp);
+    const q = qAt(o, t), hp = handsAt(o, t), near = close(), sure = t <= EST + 0.01;
+    put(club, o, q, L, hp, near || birdsEye() ? 1 : HEAD_X);
+    if (dig) place.showDivot(t > ev.impact ? Math.max(past(axesAt(o, q), hp, L), dug[upTo(o.t_ms, t) - 1] ?? -1) : -1, t - ev.impact, pace, near || birdsEye() ? 1 : HEAD_X);
     const was = headPos.clone();
     headPos.copy(at(o, t, fc));
     arm.move([hub, W(hp)]);
     for (const x of strobes) x.visible = near && Math.abs(x.userData.t - t) > 1.5;      // not on top of the club itself
+    faceLine.visible = sure;                                         // an estimated face shows no direction
     if (near) {
       const f = normalAt(o, axesAt(o, q)), dir = W([f[0], f[1], 0]).normalize().multiplyScalar(LINE_M);
       faceLine.move([new THREE.Vector3(), dir]);
@@ -463,8 +566,17 @@ async function makeReplay3D(o, opts = {}) {
         camera.position.copy(headPos).add(off);
       }
     }
-    trail.show(upTo(path.T, t));
+    const n = upTo(path.T, t);
+    trail.show(Math.min(n, measured));
+    if (est) est.show(n - measured + 1);
+    if (thin) { const { T, n: known } = thin.userData, m = upTo(T, t); thin.show(Math.min(m, known)); if (thinEst) thinEst.show(m - known + 1); }
     arc.show(upTo(handsT, t));
+    if (peg) {                                                       // under the ball at rest, and it stays there
+      const wide = near || birdsEye() || flying() ? 1 : HEAD_X;
+      peg.scale.set(wide, 1, wide);
+      peg.position.copy(ballAt).addScaledVector(ballDir, BALL_R * wide).setY(groundY);
+      peg.visible = opts.ball || !!shot;
+    }
     if (ball && flying() && shot) {
       ball.scale.setScalar(1);
       placeBall();
@@ -472,25 +584,37 @@ async function makeReplay3D(o, opts = {}) {
       return ask();
     }
     if (ball) {
-      ball.scale.setScalar(near ? 1 : HEAD_X);
+      ball.scale.setScalar(near || birdsEye() ? 1 : HEAD_X);
       const r = 0.02135 * ball.scale.x, since = Math.max(0, t - ev.impact);
       ball.position.copy(ballAt).addScaledVector(ballDir, r + ballSpeed * since);
-      ball.position.y = Math.max(groundY + r, ball.position.y);
-      ball.visible = (opts.ball || !!shot) && since < 45;
+      ball.position.y = teed ? groundY + teed + r + Math.max(0, ballDir.y * ballSpeed * since) : Math.max(groundY + r, ball.position.y);
+      ball.visible = (opts.ball || !!shot) && since < 45 && !(aloft && t < ev.impact);
     }
     if (ghost) {
       const t2 = t + ghost.off;
-      put(ghost.club, ghost.o, qAt(ghost.o, t2), ghost.o.club.length_m, handsAt(ghost.o, t2));
+      put(ghost.club, ghost.o, qAt(ghost.o, t2), ghost.o.club.length_m, handsAt(ghost.o, t2), near ? 1 : HEAD_X);
       ghost.trail.show(upTo(ghost.T, t2));
     }
     place.moved();
+    const plane = tilt.visible && tilt.children.length ? [["Swing plane into the ball", o.plane_deg.toFixed(0) + "° from the ground"]] : [];
+    if (!sure && !birdsEye()) { tell([...plane, ["Estimated", dig ? "after the hit, with a divot because the club was still going down" : "after the hit"]]); return ask(); }
+    if (birdsEye()) {
+      tell([[o.path_from === "video" ? "Path at impact, from the video" : "Path at impact", o.path_deg == null ? "–" : sgn(o.path_deg, "in to out", "out to in", "straight")], ["Dashed white", o.path_from === "video" ? "target line (the tape on the mat)" : "target line (where the face pointed at address)"], ["Blue", "the way the head was going at impact"], ...(sure ? [] : [["Dashed blue", "estimated"]])]);
+      return ask();
+    }
     const r = readouts(o, q);
-    tell([["Face", sgn(r.face_deg, "closed", "open", "square")], ["Loft", r.loft_deg.toFixed(1) + "°"],
+    tell([...plane, ["Face", sgn(r.face_deg, "closed", "open", "square")], ["Loft", r.loft_deg.toFixed(1) + "°"],
       ["Shaft lean", sgn(r.lean_deg, "fwd", "back", "0.0°")], ["Lie", r.lie_deg.toFixed(1) + "°"]]);
     ask();
   }
   const feet = ev.impact != null ? at(o, ev.impact, fc) : head0;      // the real grass stands where the club meets it
   place.at(feet.x, groundY, feet.z);
+  let dug = [], pace = 30;                                // how far the head has come past the ball by each time, and how fast it goes there (m/s)
+  if (dig) {
+    const X = (t) => (t > ev.impact ? past(axesAt(o, qAt(o, t)), handsAt(o, t), L) : -1);
+    dug = furthest(o.t_ms.map(X)); pace = Math.max(5, X(ev.impact + 4) / 0.004);
+    place.setDivot(dig, way[0], -way[1]);
+  }
   if (opts.spot) setSpot(opts.spot);
   if (opts.shot) setShot(opts.shot);
   preset(opts.preset || "face-on");

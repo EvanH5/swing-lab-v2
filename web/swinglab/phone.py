@@ -23,7 +23,8 @@ PHONE_COOKIE = "sl_phone"
 # the phone link's own endpoints (camera page); every other path is the full app (paired + Phone access only)
 PHONE_OWN = {"/api/phone/ping", "/api/phone/events", "/api/phone/hello", "/api/phone/upload", "/api/phone/frames",
              "/api/phone/pair", "/api/phone/cookie", "/api/phone/access",
-             "/api/phone/swings/upload", "/api/phone/swings/commit", "/api/phone/swings/known"}
+             "/api/phone/swings/upload", "/api/phone/swings/commit", "/api/phone/swings/known",
+             "/api/phone/tests", "/api/phone/tees", "/api/phone/paths"}
 SYNC_BODY_MAX = 4 << 20
 
 
@@ -35,7 +36,8 @@ def phone_swings(path, body, phone):
             if not isinstance(hashes, list) or len(hashes) > phonesync.MAX_BATCH:
                 return {"error": "sha256 must be a list"}, 400
             return {"known": phone_sync().lookup([str(h).lower() for h in hashes])}, 200
-        res = phone_sync().commit(body.get("swings"), phone=phone, offset_ms=body.get("offset_ms"), rtt_ms=body.get("rtt_ms"))
+        res = phone_sync().commit(body.get("swings"), phone=phone, offset_ms=body.get("offset_ms"), rtt_ms=body.get("rtt_ms"),
+                                  test=body.get("test"))
     except phonesync.SyncError as e:
         return dict(e.extra, error=str(e)), e.code
     new = sorted({v["session"] for v in res.values() if v.get("new")})

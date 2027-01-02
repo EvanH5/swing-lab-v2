@@ -72,9 +72,9 @@ struct ClubAxes {
   const char *head = "";      // the CAD head they come from or were checked against ("" = none)
   real cad_deg = -1;          // ALIGN_CAL: how far the axes are from that head's CAD (-1 = not checked)
   bool cadFar() const { return cad_deg > ALIGN_CAD_MAX_DEG; }
-  Vec3 shaft;     // toward the grip
-  Vec3 face;      // face normal, out of the face
-  Vec3 toe;       // face x shaft (heel -> toe, roughly)
+  Vec3 shaft = {0, 0, 0};     // toward the grip
+  Vec3 face = {0, 0, 0};      // face normal, out of the face
+  Vec3 toe = {0, 0, 0};       // face x shaft (heel -> toe, roughly)
   real roll_spread_deg = 0;   // how far the roll axis wandered (quality)
 };
 
@@ -82,13 +82,16 @@ struct ClubAxes {
 struct ClubSettings {
   real grip_to_face_m = (real)0.89;   // hands (grip centre) to face centre
   real grip_speed_mps = (real)6.2;    // step 9 video: 5.7-6.8 m/s at impact (assumed)
+  // No strike: how much further the shaft leans toward the target than at address when it would meet the ball. 0: the simulator's
+  // player; the board uses CONTACT_LEAN_DEG.
+  real contact_lean_deg = 0;
   Vec3 sensor_to_face_m = {0, 0, 0};  // face centre minus sensor position, sensor axes
 };
 
 struct AddressAngles {
-  real loft_deg;   // face normal elevation (presented loft)
-  real lie_deg;    // shaft elevation
-  real face_deg;   // face turned vs square to the shaft (+ = closed, right-hander)
+  real loft_deg = 0;   // face normal elevation (presented loft)
+  real lie_deg = 0;    // shaft elevation
+  real face_deg = 0;   // face turned vs square to the shaft (+ = closed, right-hander)
 };
 
 // A strike: high-g jumps by more than this above the 4 ms before (g). Simulated (web/tools/strike_check.py, 2026-12-23):
@@ -97,6 +100,31 @@ struct AddressAngles {
 // up to 20 deg off).
 const real STRIKE_JUMP_G = 10;
 const real STRIKE_JUMP_GAP_G = 40;         // where samples are missing in those 4 ms: the swing itself gains 10 g in that time
+
+// A strike's jolt: the high-g vector changes by more than STRIKE_STEP_G from one sample to the next, and back again within
+// STRIKE_BACK_ROWS samples, while the club comes down. After a real strike the gyro reads thousands of deg/s that aren't
+// there, for up to 0.2 s, so the swing's peak is looked for before the jolt only. Real swings (2026-12-30, 7 iron): all 30
+// ball and tee hits step by 40 g or more within the first ms or two, 41 swings that hit nothing by 1.3 g at the most.
+// Where rows are missing STRIKE_JUMP_GAP_G counts instead.
+const real STRIKE_STEP_G = 8;
+const uint32_t STRIKE_BACK_ROWS = 6;       // ~3 ms
+const uint32_t STRIKE_PEAK_MS = 60;        // the swing is at most this long past its fastest when it strikes
+const real STRIKE_SHAFT_MAX_DEG = 30;      // and the shaft this close to its address direction (real hits: within 10)
+// The shaft's extra lean at the 30 real strikes of 2026-12-30: 4.4 deg on average, 1.3 deg standard deviation (one player, one
+// club). That is 2.8 +/- 0.8 ms before the shaft is back at its address direction.
+const real CONTACT_LEAN_DEG = (real)4.4;
+// No strike: at impact the shaft is at most this far off its address direction and this long after the fastest moment.
+const real SHAFT_BACK_MAX_DEG = 20, SHAFT_BACK_MS = 40;
+
+// Takeaway and top as a camera facing the player sees them, from the clubhead's own movement (the accelerometer added up from the still address):
+// it leaves its address spot by HEAD_START_M (what moves 2 pixels in the 240 fps videos), and it stops moving toward the target over the player's head. The club's turning,
+// which the phases use, changes direction up to 30 ms later than the head does. The head is back at its spot at impact: what the
+// sum is off by there is spread over the swing as a steady acceleration. Without the club's directions, a known moment at the ball or a sharp turn,
+// or where the turning says something quite different, the turning's times stand.
+const real HEAD_START_M = (real)0.005;
+const real HEAD_TOP_MAX_MS = 60, HEAD_START_MAX_MS = 100;
+const real HEAD_MISS_MAX_M = (real)1.2;
+const real HEAD_TURN_MIN_MPS2 = 8;   // a head that turns back softer than this (short swings) has no sharp moment: 1 to 5 there, 14 to 45 in 49 real full swings
 
 // Limits for bridging a sensor gap before impact (test/run_tests.py section 17 measures what they let through).
 const real GAP_BRIDGE_MAX_MS = 60;
@@ -112,7 +140,7 @@ struct V2Result {
   AlignSource align_source = ALIGN_NONE;
   const char *align_head = "";
   real align_cad_deg = -1;      // see ClubAxes
-  Vec3 align_shaft, align_face;  // the directions used, sensor axes (aligned only)
+  Vec3 align_shaft = {0, 0, 0}, align_face = {0, 0, 0};  // the directions used, sensor axes (aligned only)
   // tempo (v1 method on the 5 ms profile) and phases at sample resolution
   Tempo tempo;
   uint32_t v1_start_ms = 0, v1_top_ms = 0, v1_peak_ms = 0;
@@ -120,12 +148,16 @@ struct V2Result {
   // phase events at sample resolution, ms from the first row (-1 = not found)
   real address_start_ms = -1, takeaway_ms = -1, top_ms = -1, top_valley_ms = -1, finish_ms = -1;
   Phases ph;
+  bool head_times = false;      // takeaway and top are the head's (HEAD_START_M), else the turning's
+  real head_turning = 0;        // m/s^2: how sharply it turned back there
+  real head_miss_m = -1;        // how far from its spot the added-up head was at impact, before the correction
   // address
-  Vec3 up_address;            // gravity direction at address, sensor axes
+  Vec3 up_address = {0, 0, 0};            // gravity direction at address, sensor axes
   AddressAngles address;
   // impact
   bool ball = false;          // high-g shock found
   int32_t impact = -1;        // sample index used as impact
+  bool impact_at_address = false;   // no strike: impact is where the shaft has a set lean (contact_lean_deg), so that lean is no measurement
   real impact_ms = 0, impact_shock_g = 0;
   real face_deg = 0, dyn_loft_deg = 0, dyn_lie_deg = 0, shaft_lean_deg = 0;
   real face_rate_dps = 0;     // rotation about the shaft at impact (+ = closing)

@@ -188,6 +188,9 @@ def orientation(rows, events, bias=(0.0, 0.0, 0.0), lie_deg=CLUB_LIE_DEG, step_m
             out_q.append([round(x, 5) for x in q])
             next_t += step_ms
         qs[k] = q
+    if out_t[-1] < round(t[-1], 2):                    # up to the very last sample
+        out_t.append(round(t[-1], 2))
+        out_q.append([round(x, 5) for x in q])
     # quality: integrated "up" vs the accel over a still stretch after the finish
     quality = {"flag": "unknown", "finish_err_deg": None}
     fin = events.get("finish")

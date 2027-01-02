@@ -175,7 +175,7 @@ class PhoneSync:
         return {"have": False}
 
     # ------------------------------------------------------------ step 2: sessions
-    def commit(self, swings, phone="Phone", offset_ms=0, rtt_ms=None, notes=None):
+    def commit(self, swings, phone="Phone", offset_ms=0, rtt_ms=None, notes=None, test=None):
         """swings: [{sha256, club, time_ms, time_source, status: {boot_id, uptime_ms, read_at_ms}}] (phone clock).
         Returns {sha256: {"session", "swing", "new"}, or {"error": why} for a record Swing Lab can't save (it is
         dropped, the others go on)}. Raises SyncError (code 409 + missing=[...] when a record hasn't been staged)."""
@@ -186,6 +186,9 @@ class PhoneSync:
             raise SyncError("clock offset out of range")
         # the phone's name goes into serial.log and the vault's tables: one plain line, no table bars
         phone = re.sub(r"[\x00-\x1f|]+", " ", str(phone or "")).strip()[:40] or "Phone"
+        if test:                                           # a batch from one of the app's Lab tests
+            test = re.sub(r"[\x00-\x1f|]+", " ", str(test)).strip()[:60]
+            notes = f"{test}, from the phone app ({phone})"
         items, order = {}, []
         for s in swings:
             if not isinstance(s, dict):

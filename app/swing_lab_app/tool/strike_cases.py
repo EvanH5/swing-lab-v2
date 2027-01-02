@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes test/fixtures/strike_cases.json: made-up hits and what the website (web/swinglab/strike.py) says about each, for
+"""Writes test/fixtures/strike_cases.json (and shock_cases.json, for web/swinglab/shock.py and logic/shock.dart): made-up hits and what the website (web/swinglab/strike.py) says about each, for
 test/strike_test.dart to hold lib/logic/strike.dart against. Run it after a change to strike.py or strike_model.json, and
 copy the model to assets/ then too.
 
@@ -37,6 +37,34 @@ def main():
     out = APP / "test" / "fixtures" / "strike_cases.json"
     out.write_text("[\n" + ",\n".join(json.dumps(c, separators=(",", ":")) for c in cases) + "\n]\n", encoding="utf-8")
     print(f"{out.name}: {len(cases)} cases, {out.stat().st_size // 1024} KB")
+    shocks()
+
+
+def shocks():
+    import shock_rows as t
+    rows, cases = t.made_up, []
+    hits = [(0, 0, {}), (15, 0, {}), (-15, 0, {}), (0, 12, {}), (0, -12, {}), (12, 8, {}), (-10, -9, dict(ns=.1, contact=6)), (45, 0, {}),
+            (5, 5, dict(ns=.6)), (3, -3, dict(ns=.05, contact=1, drag=.1)), (0, 0, dict(ns=.02, noise=0))]
+    for n, (toe, high, more) in enumerate(hits):
+        cases.append((f"{toe} toe, {high} high {more or ''}".strip(), rows(toe, high, seed=n + 1, **more)))
+    gap = rows(0, 0)
+    del gap[43]
+    cases += [("no hit", rows(0, 0, ns=0)), ("samples missing", gap), ("stops at the hit", rows(0, 0)[:45]), ("begins at the hit", rows(0, 0)[25:]),
+              ("not swinging", [[r[0], 5] + r[2:] for r in rows(0, 0)])]
+    # a knock before the ball: which one, with and without the board's time
+    tap, real = rows(-15, -10, ns=.05, n=130), rows(10, 5, n=130)
+    cases.append(("a knock first", [r[:7] + [a + b - c for a, b, c in zip(r[7:10], tap[i + 20][7:10] if i + 20 < 130 else tap[0][7:10], tap[0][7:10])]
+                                    for i, r in enumerate(real)]))
+    out = []
+    for name, data in cases:
+        data = [[round(v, 3) for v in r] for r in data]
+        for ms in (None, 120.7) if name == "a knock first" else (None,):
+            at = t.shock.first_shock(data, ms)
+            says = t.shock.place(data, t.SHAFT, t.FACE, at=at)
+            out.append(dict(name=name + (" (board's time)" if ms else ""), board_ms=ms, at=at, says=says, rows=data))
+            print(out[-1]["name"], "->", {k: round(v, 2) if isinstance(v, float) else v for k, v in says.items()})
+    path = APP / "test" / "fixtures" / "shock_cases.json"
+    path.write_text(json.dumps(dict(shaft=t.SHAFT, face=t.FACE, cases=out), separators=(",", ":")) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -122,6 +122,22 @@ def frame_times(path):
     return None
 
 
+def rotation(path):
+    """How far a .mov/.mp4 is turned to be shown upright: 0, 90, 180 or 270 degrees clockwise (its track header's matrix)."""
+    moov = _read_moov(path)
+    for t, a, b in _boxes(moov, 8, len(moov)) if moov else ():
+        if t != "trak":
+            continue
+        mdia, tkhd = _child(moov, a, b, "mdia"), _child(moov, a, b, "tkhd")
+        hdlr = mdia and _child(moov, *mdia, "hdlr")
+        if not tkhd or not hdlr or moov[hdlr[0] + 8:hdlr[0] + 12] != b"vide":
+            continue
+        at = tkhd[0] + (52 if moov[tkhd[0]] == 1 else 40)
+        m = struct.unpack(">4i", moov[at:at + 8] + moov[at + 12:at + 20])           # a b (u) c d
+        return {(1, 0): 0, (0, 1): 90, (-1, 0): 180, (0, -1): 270}.get(tuple((v > 0) - (v < 0) for v in m[:2]), 0)
+    return 0
+
+
 _FT_CACHE = {}
 
 

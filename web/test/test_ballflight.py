@@ -11,6 +11,7 @@ Sources: Trackman tour averages (yards); USGA / R&A report R22-01, tables 5-7 (m
 import functools
 import http.server
 import json
+import re
 import sys
 import threading
 import unittest
@@ -50,7 +51,7 @@ JS = """(async () => {
   const x = s.simulate(sw);
   out.printed = {mass: s.PRINTED.mass, slow: s.realSpeed(33.528, 0.268) / f.MPH, club: x.club.speed, swung: x.club.swung, metal: s.simulate({...sw, v2_head: 'c-steel'}).club.speed,
     unsure: s.simulate(sw, {pm: {toe: 0.009, high: 0.009}}).range.carry, sure: x.range.carry};
-  out.swing = {side: x.flight.side, range: x.range, none: [s.simulate({...sw, v2_path_deg_experimental: null}), s.simulate({...sw, club: 'putter'}), s.simulate({...sw, v2_motion: 'withheld'})]};
+  out.swing = {side: x.flight.side, range: x.range, none: [s.simulate({...sw, v2_path_deg_experimental: null}), s.simulate({...sw, club: 'putter'}), s.simulate({...sw, v2_motion: 'withheld'}), s.simulate({...sw, v2_face_deg: 81})], path_pm: s.PATH_PM, attack_pm: s.ATTACK_PM};
   return JSON.stringify(out);
 })()""" % (json.dumps({"PGA": PGA, "LPGA": LPGA}), json.dumps(USGA))
 
@@ -133,7 +134,12 @@ class BallFlight(unittest.TestCase):
         self.assertLess(w["side"], -4)                                              # the board's + face is closed: left
         self.assertGreater(w["range"]["carry"], 5)
         self.assertGreater(w["range"]["side"], 4)
-        self.assertEqual(w["none"], [None, None, None])
+        self.assertEqual(w["none"], [None] * 4)                                      # also a face the board lost
+        # the path and the way down are as unsure here as the page says they are (swinglab/swingpath.py, one standard deviation: at a hit, without)
+        text = (HERE.parent / "swinglab" / "swingpath.py").read_text()
+        path, down = ([2 * float(v) for v in re.search(rf'"{k}": \(([\d.]+), ([\d.]+)\)', text).groups()] for k in ("path", "descent"))
+        self.assertEqual(w["path_pm"], max(path))
+        self.assertEqual(w["attack_pm"], down)
 
 
 if __name__ == "__main__":

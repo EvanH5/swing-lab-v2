@@ -1,9 +1,2 @@
-# Assembled club prototype: photos
-
-Not assembled yet. Photos to add when it is:
-
-- [ ] The finished club, whole
-- [ ] The head with the board and battery inside, cover off
-- [ ] The head closed, face and sole
-- [ ] The button on the shaft
-- [ ] A recording session with it
+Photos of the finished club are in [`portfolio-site/src/assets/photos/`](../../../portfolio-site/src/assets/photos/):
+`v2-club-finished.jpg`, `v2-head-cover.jpg` and `v2-head.jpg` (cover off).

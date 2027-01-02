@@ -1,5 +1,6 @@
 ---
 import { existsSync } from 'node:fs';
+import { pdf as openPdf } from 'pdf-to-img';
 import { getImage, Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import Photo from '../components/Photo.astro';
@@ -13,6 +14,9 @@ import { about, research, skills } from '../content/more';
 
 const has = (f: string) => (existsSync(`public/${f}`) ? f : null);
 const pdf = has(files.portfolio);
+const quick = has(files.quickRead);
+const pages = async (f: string | null) => (f ? (await openPdf(`public/${f}`)).length : 0);
+const [full, short] = [await pages(pdf), await pages(quick)]; // page counts for the buttons
 const resume = has(files.resume);
 const film = video.file && has(video.file);
 const poster = await getImage({ src: image(lab.software.replay.poster), format: 'webp', width: 1280 });
@@ -46,7 +50,8 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
           <p class="role">{site.subtitle.split(' | ').map((s) => <span>{s}</span>)}</p>
           <p class="intro">{site.intro}</p>
           <p class="row">
-            <Link href={pdf && '#portfolio'} todo="Engineering portfolio PDF" kind="main">View engineering portfolio</Link>
+            <Link href={quick} todo="Quick read PDF" kind="main" newTab>Quick read ({short} pages)</Link>
+            <Link href={pdf} todo="Engineering portfolio PDF" kind={quick ? 'plain' : 'main'} newTab>Full portfolio ({full} pages)</Link>
             <Link href={site.swingLabRepo} todo="Swing Lab repository address" newTab>Explore Swing Lab on GitHub</Link>
           </p>
         </div>
@@ -65,11 +70,13 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
     <section class="paper" id="portfolio">
       <div class="wrap">
         <div class="headrow">
-          <div><h2>Swing Lab Engineering Development Portfolio</h2><p>A condensed version: {pdfPages.length || 12} pages on the requirements, prototypes, tests, failures and next steps.</p></div>
-          <p class="row"><Link href={pdf} todo="Engineering portfolio PDF" kind="main" newTab>Open the PDF</Link><Link href={pdf} todo="Engineering portfolio PDF" download>Download</Link></p>
+          <div><h2>Swing Lab Engineering Development Portfolio</h2><p>{quick && `The quick read covers the main points in ${short} pages. `}The full portfolio is a condensed version of the whole project: {full} pages on the requirements, prototypes, tests, failures and next steps.</p></div>
+          <div><p class="row"><Link href={quick} todo="Quick read PDF" kind="main" newTab>Quick read ({short} pages)</Link><Link href={pdf} todo="Engineering portfolio PDF" kind={quick ? 'plain' : 'main'} newTab>Full portfolio ({full} pages)</Link></p>
+            <p class="dl">Download: {quick && <><a href={quick} download>quick read</a>, </>}{pdf && <a href={pdf} download>full portfolio</a>}</p></div>
         </div>
         {pdfPages.length > 0 && (
           <div class="reader">
+            <h3>Look through the full portfolio</h3>
             <div class="pages" tabindex="0" role="region" aria-label="Portfolio preview, scrolls sideways">
               {pdfPages.map((p, i) => <Image src={p} alt={`Page ${i + 1} of the portfolio`} widths={[420, 760, 1100]} sizes="(min-width: 700px) 420px, 82vw" loading="lazy" />)}
             </div>
@@ -278,7 +285,7 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
     <section class="contact" id="contact">
       <div class="wrap duo">
         <div><h2>{resume ? 'Resume and contact' : 'Contact'}</h2><p>I am interested in engineering internships, university research and other technical positions.</p>
-          <p class="row"><Link href={resume} todo="Resume PDF" kind="main" download>Download resume</Link><Link href={pdf} todo="Engineering portfolio PDF" newTab>Engineering portfolio PDF</Link></p></div>
+          <p class="row"><Link href={resume} todo="Resume PDF" kind="main" download>Download resume</Link><Link href={quick} todo="Quick read PDF" newTab>Quick read ({short} pages)</Link><Link href={pdf} todo="Engineering portfolio PDF" newTab>Full portfolio ({full} pages)</Link></p></div>
         <dl class="lines">
           {[
             ['Email', site.email, site.email && `mailto:${site.email}`, 'Email address'],

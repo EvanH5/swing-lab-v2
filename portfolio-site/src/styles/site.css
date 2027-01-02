@@ -209,6 +209,8 @@ dt { font-weight: 600; }
 .paper p { color: #cfd8e2; } .paper .btn { color: #fff; }
 .pages { position: relative; display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 16px; scrollbar-color: #4c617a transparent; }
 .pages img { flex: none; width: min(420px, 82vw); aspect-ratio: 612 / 792; object-fit: cover; background: #fff; scroll-snap-align: start; }
+.dl { margin-top: 12px; font-size: 15.5px; } .dl a { color: var(--sky); display: inline-block; padding-block: 5px; }
+.reader h3 { font-size: 20px; margin-bottom: 16px; }
 .turn { display: flex; align-items: center; justify-content: space-between; max-width: 460px; margin: 14px auto 0; font-size: 16px; }
 button { font: inherit; font-weight: 600; font-size: 16px; line-height: 1.2; min-height: 44px; padding: 8px 14px; color: inherit; background: transparent; border: 1.5px solid #5d7087; border-radius: 3px; cursor: pointer; }
 button:hover { background: rgb(140 170 210 / .2); }

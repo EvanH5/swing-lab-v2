@@ -32,7 +32,7 @@ npm run preview  # shows the finished site
 
 **Resume.** Save it as `public/files/evan-hall-resume.pdf`. The download button turns on by itself.
 
-**Portfolio PDF.** Replace `public/files/swing-lab-engineering-portfolio.pdf` and keep the name. The page previews are remade on the next build.
+**Portfolio PDFs.** The full portfolio is `public/files/swing-lab-engineering-portfolio.pdf` and the short one is `public/files/swing-lab-portfolio-quick-read.pdf`. Replace either and keep the name. The page counts on the buttons update by themselves. The page previews are remade on the next build.
 
 **Photos.** Put the photo in `src/assets/photos/`, then use its name in the content file, for example `image: 'photos/finished-club.jpg'`. Always fill in `alt` with a short description. The build makes smaller versions and leaves out hidden data such as location, but the original in the repository keeps it. Remove location data first if the repository is public.
 

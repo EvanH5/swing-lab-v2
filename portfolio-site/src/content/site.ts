@@ -22,6 +22,7 @@ export const site = {
 // These appear on the site as soon as the file exists in public/files/.
 export const files = {
   portfolio: 'files/swing-lab-engineering-portfolio.pdf',
+  quickRead: 'files/swing-lab-portfolio-quick-read.pdf',
   resume: 'files/evan-hall-resume.pdf',
 };
 

@@ -5,6 +5,7 @@ import Base from '../layouts/Base.astro';
 import Photo from '../components/Photo.astro';
 import Link from '../components/Link.astro';
 import Charts from '../components/Charts.astro';
+import V2Charts from '../components/V2Charts.astro';
 import { image, pdfPages } from '../content/images';
 import { files, interests, site, video } from '../content/site';
 import * as lab from '../content/swing-lab';
@@ -15,8 +16,11 @@ const pdf = has(files.portfolio);
 const resume = has(files.resume);
 const film = video.file && has(video.file);
 const poster = await getImage({ src: image(lab.software.replay.poster), format: 'webp', width: 1280 });
-const nav = [['swing-lab', 'Swing Lab'], ['portfolio', 'Portfolio PDF'], ['skills', 'Skills'], ['research', 'Research'], ['about', 'About'], ['contact', 'Contact']];
-const parts = [['overview', 'Project overview'], ['development', 'Prototype development'], ['electronics', 'Electronics and embedded systems'], ['mechanical', 'Mechanical engineering'], ['software', 'Website and phone app'], ['testing', 'Experimental testing'], ['decisions', 'Challenges and decisions'], ['status', 'Current development'], ['future', 'Future plans']];
+const cover = await getImage({ src: image(video.poster), format: 'webp', width: 1600 });
+const nav = [['portfolio', 'Portfolio PDF'], ['video', 'Video'], ['swing-lab', 'Swing Lab'], ['results', 'Results'], ['skills', 'Skills'], ['research', 'Research'], ['about', 'About'], ['contact', 'Contact']];
+const parts = [['overview', 'Project overview'], ['development', 'Prototype development'], ['electronics', 'Electronics and embedded systems'], ['mechanical', 'Mechanical engineering'], ['software', 'Website and phone app'], ['results', 'V2 test results'], ['testing', 'Earlier tests'], ['decisions', 'Challenges and decisions'], ['status', 'Current development'], ['future', 'Future plans']];
+const score = ['Measurement', 'Goal', 'Result', 'Outcome', 'Checked with'];
+const rounds = ['Round', 'Ratio', 'Backswing', 'Downswing', 'Outcome'];
 const labels = [ // hero photo: x and y of the part, then where its label sits, all in percent
   { text: 'Arm button wires', x: 12, y: 20, lx: 24, ly: 12, side: 'r' },
   { text: '3D-printed head, cover\u00a0off', x: 69, y: 36, lx: 69, ly: 15, side: 'c' },
@@ -58,6 +62,36 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
       </div>
     </section>
 
+    <section class="paper" id="portfolio">
+      <div class="wrap">
+        <div class="headrow">
+          <div><h2>Swing Lab Engineering Development Portfolio</h2><p>A condensed version: {pdfPages.length || 12} pages on the requirements, prototypes, tests, failures and next steps.</p></div>
+          <p class="row"><Link href={pdf} todo="Engineering portfolio PDF" kind="main" newTab>Open the PDF</Link><Link href={pdf} todo="Engineering portfolio PDF" download>Download</Link></p>
+        </div>
+        {pdfPages.length > 0 && (
+          <div class="reader">
+            <div class="pages" tabindex="0" role="region" aria-label="Portfolio preview, scrolls sideways">
+              {pdfPages.map((p, i) => <Image src={p} alt={`Page ${i + 1} of the portfolio`} widths={[420, 760, 1100]} sizes="(min-width: 700px) 420px, 82vw" loading="lazy" />)}
+            </div>
+            <p class="turn"><button type="button" data-turn="-1">Previous page</button><span aria-live="polite">Page 1 of {pdfPages.length}</span><button type="button" data-turn="1">Next page</button></p>
+          </div>
+        )}
+      </div>
+    </section>
+
+    {(video.embedUrl || film) && (
+      <section class="video" id="video">
+        <div class="wrap">
+          <div class="headrow"><div><h2>{video.title}</h2><p>{video.text}</p></div></div>
+          <div class="screen">
+            {video.embedUrl ? <iframe src={video.embedUrl} title={video.title} loading="lazy" allowfullscreen></iframe>
+              : <video src={film} poster={cover.src} width="1920" height="1080" controls playsinline preload="none" aria-label={video.title}></video>}
+          </div>
+          <p class="fine">{video.note}</p>
+        </div>
+      </section>
+    )}
+
     <section class="interests" aria-labelledby="i-h">
       <div class="wrap"><h2 id="i-h">What I work on</h2><div class="four">{interests.map((i) => <div><h3>{i.title}</h3><p>{i.text}</p></div>)}</div></div>
     </section>
@@ -68,7 +102,7 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
         <dl class="state">{lab.intro.status.map(([v, t]) => <div><dt>{v}</dt><dd>{t}</dd></div>)}</dl>
       </div>
       <div class="wrap whole">
-        <Photo src="photos/v2-club.jpg" sizes="(min-width: 1240px) 1130px, 92vw" alt="The whole V2 club on a green mat: gray grip, steel shaft, green printed hosel and black printed head with the battery and controller showing." caption="Prototype V2, assembled except for its back cover. It has not been swung as a golf club yet." />
+        <Photo src="photos/v2-club-finished.jpg" sizes="(min-width: 1240px) 1130px, 92vw" alt="The finished V2 club on a dark green mat: gray grip, steel shaft, green printed hosel and a black printed head with its green cover bolted on." caption="Prototype V2, finished." />
       </div>
       <div class="wrap split">
         <nav class="toc" aria-label="Swing Lab sections">{parts.map(([id, t]) => <a href={`#${id}`}>{t}</a>)}</nav>
@@ -81,11 +115,12 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
               <div><h4>Engineering problem</h4><p>{lab.overview.problem}</p></div>
               <div><h4>Intended function</h4><p>{lab.overview.function}</p></div>
             </div>
-            <h4>Accuracy goals, set before building</h4>
+            <h4>Accuracy goals for the final club</h4>
             <table class="stack">
-              <thead><tr><th>Measurement</th><th>Average error</th><th>Reference</th><th>Result so far</th></tr></thead>
-              <tbody>{lab.overview.goals.map((r) => <tr>{r.map((c, i) => <td data-l={['Measurement', 'Average error', 'Reference', 'Result so far'][i]}>{c}</td>)}</tr>)}</tbody>
+              <thead><tr><th>Measurement</th><th>Average error</th><th>Every swing</th><th>Reference</th></tr></thead>
+              <tbody>{lab.overview.goals.map((r) => <tr>{r.map((c, i) => <td data-l={['Measurement', 'Average', 'Every swing', 'Reference'][i]}>{c}</td>)}</tr>)}</tbody>
             </table>
+            <p class="after"><a href="#results">See how V2 did against its goals</a></p>
           </section>
 
           <section id="development">
@@ -103,7 +138,7 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
 
           <section id="electronics">
             <h3>Electronics and embedded systems</h3>
-            <div class="wideimg"><Photo src="figures/architecture.png" fit="contain" sizes="(min-width: 1000px) 900px, 92vw" alt="Block diagram of V2. The motion sensor sends data over SPI to the XIAO, which buffers, analyzes and stores swings, then sends them over USB or Bluetooth. Club angles and the phone app are marked as simulated only." caption="V2 architecture. Solid outlines have run on the physical board. Dashed outlines have only been simulated." /></div>
+            <div class="wideimg"><Photo src="figures/architecture.png" fit="contain" sizes="(min-width: 1000px) 900px, 92vw" alt="Block diagram of V2. The motion sensor sends data over SPI to the XIAO, which buffers, analyzes and stores swings, then sends them over USB or Bluetooth to a Mac or the phone app." caption="V2 architecture. Every block runs on the finished club." /></div>
             <div class="defs">{lab.electronics.map((e) => <div><h4>{e.title}</h4><p>{e.text}</p></div>)}</div>
           </section>
 
@@ -142,14 +177,39 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
             <div class="phones">{lab.software.phone.map((s) => <div><Photo src={s.image} alt={s.alt} sizes="(min-width: 900px) 220px, 44vw" /><h5>{s.title}</h5><p>{s.text}</p></div>)}</div>
           </section>
 
+          <section id="results">
+            <h3>V2 test results</h3>
+            <p class="lead">{lab.v2tests.lead}</p>
+            <dl class="figures">{lab.v2tests.headline.map((x) => <div><dt>{x.value}</dt><dd>{x.text}</dd></div>)}</dl>
+            <h4>V2 against its goals</h4>
+            <table class="stack score">
+              <thead><tr>{score.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+              <tbody>{lab.scorecard.map((r) => <tr>{r.map((c, i) => <td data-l={score[i]}>{i === 3 ? <span class={`mark ${c.toLowerCase().replace(' ', '-')}`}>{c}</span> : c}</td>)}</tr>)}</tbody>
+            </table>
+            <p class="fine">Goals and results are the average error, then the worst. {lab.v2tests.pathNote}</p>
+            <h4 class="gap">How I tested each one</h4>
+            <div class="defs">{lab.v2tests.methods.map((e) => <div><h5>{e.title}</h5><p>{e.text}</p></div>)}</div>
+            <div class="pair gap"><V2Charts kind="speed" /><V2Charts kind="tempo" /></div>
+            <h4>Three rounds to get tempo right</h4>
+            <table class="stack rounds">
+              <thead><tr>{rounds.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+              <tbody>{lab.v2tests.rounds.map((r) => <tr>{r.map((c, i) => <td data-l={rounds[i]} class:list={[!c && 'none']}>{i === 4 && c ? <span class={`mark ${c === 'Met' ? 'met' : 'not-met'}`}>{c}</span> : c}</td>)}</tr>)}</tbody>
+            </table>
+            <p class="fine">{lab.v2tests.roundsNote}</p>
+            <div class="gap"><V2Charts kind="path" /></div>
+            <div class="gap"><V2Charts kind="contact" /></div>
+            <h4 class="gap">What the results mean to me</h4>
+            <div class="say3">{lab.v2tests.meaning.map((t) => <p>{t}</p>)}</div>
+            <div class="limits"><h4>Known limits of these tests</h4><ul>{lab.notProven.map((t) => <li>{t}</li>)}</ul></div>
+          </section>
+
           <section id="testing">
-            <h3>Experimental testing</h3>
-            <div class="res">{[lab.results.v1, lab.results.v2].map((r, i) => (
-              <div class={i ? 'two' : 'one'}><h4>{r.name}</h4><p>{r.note}</p><dl>{r.items.map((x) => <div><dt>{x.value}</dt><dd>{x.text}</dd></div>)}</dl></div>
-            ))}</div>
+            <h3>Earlier tests</h3>
+            <p class="lead">{lab.earlier.text}</p>
+            <dl class="figures two">{lab.earlier.items.map((x) => <div><dt>{x.value}</dt><dd>{x.text}</dd></div>)}</dl>
+            <h4 class="lift">Clipping, and the sensor that fixed it</h4>
             <div class="pair"><Charts kind="clip" /><Charts kind="tap" /></div>
             <Charts kind="tempo" />
-            <div class="limits"><h4>What these results do not show</h4><ul>{lab.notProven.map((t) => <li>{t}</li>)}</ul></div>
           </section>
 
           <section id="decisions">
@@ -175,6 +235,7 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
 
           <section id="future">
             <h3>Future plans</h3>
+            <p class="lead">{lab.future.first}</p>
             <p class="credit">{lab.future.text}</p>
             <div class="pair plans">{lab.future.items.map((f) => (
               <div><Photo src={f.image} alt={f.alt} fit="contain" ratio="2/1" caption="Mockup of future plans" /><h4>{f.title}</h4><p>{f.text}</p></div>
@@ -184,40 +245,12 @@ const labels = [ // hero photo: x and y of the part, then where its label sits, 
       </div>
     </section>
 
-    <section class="paper" id="portfolio">
-      <div class="wrap">
-        <div class="headrow">
-          <div><h2>Swing Lab Engineering Development Portfolio</h2><p>A condensed version: {pdfPages.length || 12} pages on the requirements, prototypes, tests, failures and next steps.</p></div>
-          <p class="row"><Link href={pdf} todo="Engineering portfolio PDF" kind="main" newTab>Open the PDF</Link><Link href={pdf} todo="Engineering portfolio PDF" download>Download</Link></p>
-        </div>
-        {pdfPages.length > 0 && (
-          <div class="reader">
-            <div class="pages" tabindex="0" role="region" aria-label="Portfolio preview, scrolls sideways">
-              {pdfPages.map((p, i) => <Image src={p} alt={`Page ${i + 1} of the portfolio`} widths={[420, 760, 1100]} sizes="(min-width: 700px) 420px, 82vw" loading="lazy" />)}
-            </div>
-            <p class="turn"><button type="button" data-turn="-1">Previous page</button><span aria-live="polite">Page 1 of {pdfPages.length}</span><button type="button" data-turn="1">Next page</button></p>
-          </div>
-        )}
-      </div>
-    </section>
-
     <section class="code" id="github">
       <div class="wrap duo">
         <div><h2>Swing Lab on GitHub</h2><p>{lab.repo.text}</p>
           <p class="row"><Link href={site.swingLabRepo} todo="Swing Lab repository address" kind="main" newTab>Swing Lab repository</Link></p></div>
         <dl class="lines">{lab.repo.contents.map((r) => <div><dt>{r.title}</dt><dd>{r.text}</dd></div>)}</dl>
       </div>
-    </section>
-
-    <section class="video" id="video">
-        <div class="wrap duo">
-          <div class="screen">
-            {video.embedUrl ? <iframe src={video.embedUrl} title="Swing Lab demonstration video" loading="lazy" allowfullscreen></iframe>
-              : film ? <video src={film} controls preload="metadata"></video>
-              : <div class="empty" data-todo="Demonstration video"><strong>Demonstration video coming soon</strong><span>It will be filmed once V2 is finished and tested.</span></div>}
-          </div>
-          <div><h2>Demonstration video</h2>{!(video.embedUrl || film) && <p>A two to three minute video is planned. It will show:</p>}<ul>{video.planned.map((p) => <li>{p}</li>)}</ul></div>
-        </div>
     </section>
 
     <section class="skills" id="skills">

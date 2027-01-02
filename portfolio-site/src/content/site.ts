@@ -16,7 +16,6 @@ export const site = {
   swingLabRepo: 'https://github.com/EvanH5/swing-lab-v2' as string | null,
 
   // true shows missing items as "to be added", which helps while editing. Keep it false on the live site.
-  // The video section always shows, as "coming soon" until there is a video.
   showPlaceholders: false,
 };
 
@@ -26,17 +25,15 @@ export const files = {
   resume: 'files/evan-hall-resume.pdf',
 };
 
-// The demonstration video. Use a YouTube or Vimeo embed address, or a file in public/files/.
+// The showcase video, near the top of the page. Use a file in public/files/ (GitHub refuses files over 100 MB),
+// or a YouTube embed address. With neither, the section is left off.
 export const video = {
   embedUrl: null as string | null, // 'https://www.youtube-nocookie.com/embed/VIDEO_ID'
-  file: null as string | null, // 'files/swing-lab-demo.mp4'
-  planned: [
-    'The completed physical club',
-    'Internal electronics',
-    'Sensor integration',
-    'Actual swing testing',
-    'Data collection and visualization',
-  ],
+  file: 'files/swing-lab-showcase.mp4' as string | null,
+  poster: 'photos/showcase-poster.png',
+  title: 'Swing Lab in 94 seconds',
+  text: 'How the club went from a sensor taped to a wedge to electronics inside the head, with real swings filmed along the way.',
+  note: 'The video has sound. The 3D scenes are animated, screens marked “Example data” use simulated swings, and ball flight is predicted from swing data.',
 };
 
 export const interests = [

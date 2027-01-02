@@ -38,7 +38,9 @@ npm run preview  # shows the finished site
 
 **Swing Lab screens.** The website and app pictures, the replay clip and the note that their swings are simulated are under `software` in `src/content/swing-lab.ts`. When real V2 swings replace them, change the note too.
 
-**Video.** In `site.ts`, set `video.embedUrl` to a YouTube embed address (`https://www.youtube-nocookie.com/embed/VIDEO_ID`), or put an MP4 in `public/files/` and set `video.file`. GitHub refuses files over 100 MB, so YouTube is easier for a long video.
+**Test results.** The goals table, test rounds and limits are in `src/content/swing-lab.ts`. The swing-by-swing numbers behind the V2 charts and data tables are in `src/content/v2-tests.json`.
+
+**Video.** The showcase video is `public/files/swing-lab-showcase.mp4`, and its title, note and still picture are under `video` in `site.ts`. GitHub refuses files over 100 MB. To use YouTube instead, set `video.embedUrl` to an embed address (`https://www.youtube-nocookie.com/embed/VIDEO_ID`).
 
 **A new project.** Copy the entry in `research` in `more.ts` and change it.
 

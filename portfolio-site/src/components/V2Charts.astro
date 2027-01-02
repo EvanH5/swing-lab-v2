@@ -1,0 +1,83 @@
+---
+// V2 test charts, each with its full data table underneath. The numbers are in content/v2-tests.json.
+import d from '../content/v2-tests.json';
+interface Props { kind: 'speed' | 'tempo' | 'path' | 'contact' }
+const { kind } = Astro.props;
+const sign = (v: number, n = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(n);
+const num = (v: number, n = 1) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(n);
+
+const bars = {
+  speed: {
+    title: 'Club head speed error', unit: '%', range: 6, ticks: [5, 2, 0, -2, -5], goal: 2, limit: 5,
+    sub: '15 swings from 56 to 83 mph against a Rapsodo MLM2PRO launch monitor. Average error 1.0%, worst 2.3%.',
+    sets: [{ name: 'Easy swings to fast ones, no ball', rows: d.speed.map((r) => ({ n: r[0], v: r[3] })) }],
+    head: ['Swing', 'Rapsodo, mph', 'Club, mph', 'Error'],
+    rows: d.speed.map((r) => [r[0], r[1], r[2].toFixed(1), `${sign(r[3])}%`]),
+    note: 'The Rapsodo shows whole miles per hour, which alone can account for up to 0.9%.',
+  },
+  tempo: {
+    title: 'Tempo-ratio error', unit: '%', range: 10, ticks: [8, 4, 0, -4, -8], goal: 4, limit: 8,
+    sub: '12 filmed swings against 240 fps video, in the final code. Average error 0.8%, worst 2.2%. Same scale as the V1 chart below.',
+    sets: [{ name: 'Swings 1 to 12, no ball', rows: d.tempo.map((r) => ({ n: r[0], v: r[7] })) }],
+    head: ['Swing', 'Back, video', 'Back, club', 'Down, video', 'Down, club', 'Ratio, video', 'Ratio, club', 'Error'],
+    rows: d.tempo.map((r) => [r[0], ...r.slice(1, 5).map((v) => v.toFixed(0)), r[5].toFixed(2), r[6].toFixed(2), `${sign(r[7])}%`]),
+    note: 'Backswing and downswing times are in milliseconds. One video frame is about 4 ms.',
+  },
+  path: {
+    title: 'Swing path error', unit: '°', range: 5, ticks: [4, 2, 0, -2, -4], goal: 2, limit: 3,
+    sub: '36 filmed swings against down-the-line video. Average error 1.5°, worst 4.1°. Each round is corrected with the other round’s average lean, never its own.',
+    sets: [1, 2].map((k) => ({ name: `Round ${k}`, rows: d.path.filter((r) => r[0] === k).map((r) => ({ n: r[1], v: r[5] })) })),
+    head: ['Round', 'Swing', 'Ball', 'Path, video', 'Path, club', 'Error'],
+    rows: d.path.map((r) => [r[0], r[1], r[2] ? 'Plastic' : 'None', `${num(r[3])}°`, `${num(r[4])}°`, `${sign(r[5])}°`]),
+    note: 'Positive is in to out. The video itself is only good to about 1 to 1.5°. Without any correction the average was 2.2° and the worst 5.3°.',
+  },
+};
+const c = kind === 'contact' ? null : bars[kind];
+const count = c?.sets.reduce((n, s) => n + s.rows.length, 0);
+const face = d.face.map(([x, y]) => `${-x},${-y}`).join(' ');
+const head = c?.head ?? ['Hit', 'Mark, toe', 'Mark, up', 'Club, toe', 'Club, up', 'Miss'];
+const rows = c?.rows ?? d.contact.map((r) => [r[0], ...r.slice(1, 5).map((v) => num(v)), `${r[5].toFixed(1)} mm`]);
+const note = c?.note ?? 'In millimeters from the middle of the face. Negative is toward the heel, or below the middle. Two of the 23 hits are left out: one left no print, and the club gave no spot for the other.';
+---
+<figure class="chart">
+  {c ? (
+    <>
+      <h5>{c.title}</h5>
+      <p class="sub">{c.sub}</p>
+      <div class="plot" style="--h:210px" role="img" aria-label={`Column chart of ${count} errors. ${c.sub}`}>
+        {c.ticks.map((v) => <i class="grid" style={`bottom:${((v + c.range) / c.range) * 50}%`}><b>{sign(v, 0)}{c.unit}</b></i>)}
+        <i class="band" style={`bottom:${50 - (c.goal / c.range) * 50}%;height:${(c.goal / c.range) * 100}%`}></i>
+        {c.sets.map((s) => (
+          <span class="set" style={`flex:${s.rows.length}`}>{s.rows.map(({ n, v }) => (
+            <span class="col" tabindex="0" data-tip={`${c.sets.length > 1 ? `${s.name}, swing` : 'Swing'} ${n}: ${sign(v)}${c.unit}`}>
+              <u class:list={[v < 0 && 'neg', Math.abs(v) > c.limit && 'out']} style={`${v < 0 ? 'top' : 'bottom'}:50%;height:${(Math.abs(v) / c.range) * 50}%`}></u>
+            </span>
+          ))}</span>
+        ))}
+      </div>
+      <p class="axis sets">{c.sets.map((s) => <span style={`flex:${s.rows.length}`}>{s.name}</span>)}</p>
+      <p class="key"><span><i class="k band"></i>±{c.goal}{c.unit} goal for the average</span>{kind === 'path' && <span><i class="k out"></i>Outside the ±{c.limit}{c.unit} goal for one swing</span>}</p>
+    </>
+  ) : (
+    <>
+      <h5>Where the ball hit the face</h5>
+      <p class="sub">20 new plastic-ball hits. Each line joins the marker print to the spot the club worked out. 14 of 20 are within 9 mm. Average miss 10.1 mm, worst 36.7 mm.</p>
+      <svg class="face" viewBox="-41 -39 99 68" role="img" aria-label="Outline of the club face with 20 pairs of points. Most pairs are close together. The worst misses are on prints below the middle.">
+        <polygon points={face} />
+        <text x="-30" y="27.5">Toe</text><text x="43" y="27.5">Heel</text>
+        {d.contact.map(([n, mt, mh, ct, ch, miss]) => (
+          <g class:list={[miss > 9 && 'far']} data-tip={`Hit ${n}: ${miss.toFixed(1)} mm off`}>
+            <line x1={-mt} y1={-mh} x2={-ct} y2={-ch} />
+            <path d={`M${-mt - 1.1} ${-mh - 1.1}l2.2 2.2m0 -2.2l-2.2 2.2`} />
+            <circle cx={-ct} cy={-ch} r="1.15" />
+          </g>
+        ))}
+      </svg>
+      <p class="key"><span><i class="k x">×</i>Marker print</span><span><i class="k o"></i>Club’s spot</span><span><i class="k out"></i>More than 9 mm apart</span></p>
+    </>
+  )}
+  <details class="data"><summary>Data table: all {rows.length} {kind === 'contact' ? 'hits' : 'swings'}</summary>
+    <div class="scroll" tabindex="0" role="region" aria-label={`${c?.title ?? 'Contact spot'} data table`}><table><thead><tr>{head.map((h) => <th scope="col">{h}</th>)}</tr></thead><tbody>{rows.map((r) => <tr>{r.map((x) => <td>{x}</td>)}</tr>)}</tbody></table></div>
+    <p>{note}</p>
+  </details>
+</figure>
